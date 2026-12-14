@@ -1,14 +1,27 @@
 package agh.po.symulator;
 
 public class Samochod {
+    private String model;
+    private String nrRejestracyjny;
+    private double waga;
+    private double predkoscMax;
     private Silnik silnik;
     private SkrzyniaBiegow skrzynia;
     private Pozycja pozycja;
 
-    public Samochod(Silnik silnik, SkrzyniaBiegow skrzynia, Pozycja pozycja) {
+    public Samochod(String model, String nrRejestracyjny, double waga, double predkoscMax,
+                    Silnik silnik, SkrzyniaBiegow skrzynia, Pozycja pozycja) {
+        this.model = model;
+        this.nrRejestracyjny = nrRejestracyjny;
+        this.waga = waga;
+        this.predkoscMax = predkoscMax;
         this.silnik = silnik;
         this.skrzynia = skrzynia;
         this.pozycja = pozycja;
+    }
+
+    public Samochod(Silnik silnik, SkrzyniaBiegow skrzynia, Pozycja pozycja) {
+        this("BMW", "KR 12345", 1450.0, 240.0, silnik, skrzynia, pozycja);
     }
 
     public void wlacz() {
@@ -18,6 +31,51 @@ public class Samochod {
     public void wylacz() {
         silnik.zatrzymaj();
         skrzynia.wyzerujBieg();
+    }
+
+    public boolean isWlaczony() {
+        return silnik.getObroty() > 0;
+    }
+
+    public double getPredkosc() {
+        if (!isWlaczony() || skrzynia.getSprzeglo().isStanSprzegla() || skrzynia.getAktBieg() == 0) {
+            return 0.0;
+        }
+        double v = silnik.getObroty() * skrzynia.getAktPrzelozenie() * 0.015;
+        return Math.min(v, predkoscMax);
+    }
+
+    public String getModel() {
+        return model;
+    }
+
+    public String getNrRejestracyjny() {
+        return nrRejestracyjny;
+    }
+
+    public double getWaga() {
+        return waga;
+    }
+
+    public double getPredkoscMax() {
+        return predkoscMax;
+    }
+
+    public Silnik getSilnik() {
+        return silnik;
+    }
+
+    public SkrzyniaBiegow getSkrzynia() {
+        return skrzynia;
+    }
+
+    public Pozycja getPozycja() {
+        return pozycja;
+    }
+
+    @Override
+    public String toString() {
+        return model + " (" + nrRejestracyjny + ")";
     }
 
     public void wyswietlStan() {
