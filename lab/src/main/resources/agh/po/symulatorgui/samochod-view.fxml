@@ -40,7 +40,7 @@
                 <Label text="Wybierz samochód:"
                        style="-fx-text-fill: #94a3b8; -fx-font-weight: bold; -fx-font-size: 12px;"/>
                 <ComboBox fx:id="carComboBox" prefWidth="240.0" promptText="Wybierz pojazd..."/>
-                <Button fx:id="addCarButton" text="+ Dodaj nowy"
+                <Button fx:id="addCarButton" onAction="#onAddCarButton" text="+ Dodaj nowy"
                         style="-fx-background-color: #0ea5e9; -fx-text-fill: #020617; -fx-font-weight: bold; -fx-background-radius: 6;"/>
                 <Button fx:id="deleteCarButton" onAction="#onDeleteCarButton" text="Usuń"
                         style="-fx-background-color: #ef4444; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 6;"/>
