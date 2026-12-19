@@ -16,7 +16,7 @@ public class PasStartowy {
     }
 
     public boolean zajmij(Lot lot) {
-        if (!czyDostepny()) {
+        if (lot == null || !czyDostepny()) {
             return false;
         }
         this.zajmujacyLot = lot;
