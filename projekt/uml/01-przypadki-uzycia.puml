@@ -1,38 +1,48 @@
 @startuml
+title Diagram przypadków użycia (MVP v1) — Symulator Lotniska Kraków-Balice (EPKK)
+
 left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam roundcorner 8
 
-' TODO: zastąpcie "Użytkownik" właściwą nazwą aktora (np. Klient, Pracownik,
-' Administrator...) i dodajcie kolejnych aktorów, jeśli ich macie więcej.
-actor "Użytkownik" as User
+actor "Kontroler ruchu\nlotniczego (ATC)" as ATC
+actor "Źródło danych\n(Generator / Radar)" as Radar
 
-package "Nazwa waszej aplikacji" {
+package "Symulator Lotniska Kraków-Balice (EPKK)" {
 
-    ' TODO: to są tylko przykładowe, generyczne przypadki użycia.
-    ' Zastąpcie je / dopiszcie własne, dopasowane do waszego tematu projektu.
-    usecase "Zaloguj się" as UC_Login
-    usecase "Przeglądaj dane" as UC_Browse
-    usecase "Dodaj nowy element" as UC_Add
-    usecase "Edytuj istniejący element" as UC_Edit
-    usecase "Usuń element" as UC_Delete
+    package "Obsługa ruchu lotniczego" #F4F8FF {
+        usecase "Podgląd stanu lotniska\ni aktywnych lotów" as UC_Podglad
+        usecase "Wykonanie kroku\nsymulacji" as UC_Krok
+        usecase "Pobranie nowych lotów" as UC_Pobierz
+        usecase "Wydanie zgody\nna lądowanie" as UC_Ladowanie
+        usecase "Sprawdzenie\ndostępności pasa" as UC_SprawdzPas
+        usecase "Zgłoszenie alertu\no niedostępnym pasie" as UC_AlertPas
+    }
 
-    User --> UC_Login
-    User --> UC_Browse
-    User --> UC_Add
-    User --> UC_Edit
-    User --> UC_Delete
+    package "Zarządzanie incydentem FOD" #FFF5F5 {
+        usecase "Zgłoszenie incydentu FOD\n(blokada pasa)" as UC_ZglosFOD
+        usecase "Odesłanie lądujących lotów\nna drugi krąg" as UC_GoAround
+        usecase "Usunięcie FOD\ni odblokowanie pasa" as UC_UsunFOD
+    }
 
-    ' Przykład relacji <<include>> — UC_Add zawsze wymaga bycia zalogowanym.
-    UC_Add .> UC_Login : <<include>>
-    UC_Edit .> UC_Login : <<include>>
-    UC_Delete .> UC_Login : <<include>>
+    ' Główny aktor (Kontroler ATC)
+    ATC --> UC_Podglad
+    ATC --> UC_Krok
+    ATC --> UC_Ladowanie
+    ATC --> UC_ZglosFOD
+    ATC --> UC_UsunFOD
+
+    ' Aktor zewnętrzny / źródło danych
+    UC_Pobierz --> Radar
+
+    ' Relacje <<include>> (zawsze wykonywane jako część przypadku bazowego)
+    UC_Krok .> UC_Pobierz : <<include>>
+    UC_Ladowanie .> UC_SprawdzPas : <<include>>
+
+    ' Relacje <<extend>> (wykonywane warunkowo)
+    UC_AlertPas .> UC_Ladowanie : <<extend>>
+    UC_GoAround .> UC_ZglosFOD : <<extend>>
 }
-
-' Wskazówki:
-' - left to right direction układa aktorów po lewej, przypadki po prawej
-'   (czytelniejsze przy więcej niż 1 aktorze).
-' - <<include>> = przypadek ZAWSZE wywołuje inny jako swoją część.
-' - <<extend>> = przypadek OPCJONALNIE rozszerza inny, tylko w pewnych warunkach.
-' - Grupujcie powiązane przypadki użycia w podpakiety (package "Nazwa grupy" { ... }),
-'   jeśli macie ich więcej niż 5-6 — tak jak w materiale z zajęć (system biblioteczny).
 
 @enduml
