@@ -1,0 +1,113 @@
+@startuml
+title Diagram klas (MVP v1) — Symulator Lotniska Kraków-Balice (EPKK)
+
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam nodesep 45
+skinparam ranksep 45
+hide empty members
+
+interface ObserwatorSymulacji <<Observer>> #BBDEFB {
+    + aktualizuj(lotnisko : LotniskoEPKK) : void
+    + zglosAlert(komunikat : String) : void
+}
+
+class WidokKonsolowy #BBDEFB {
+    + aktualizuj(lotnisko : LotniskoEPKK) : void
+    + zglosAlert(komunikat : String) : void
+}
+
+class SilnikSymulacji <<Subject>> #C8E6C9 {
+    - lotnisko : LotniskoEPKK
+    - zrodlo : ZrodloDanych
+    - obserwatorzy : List<ObserwatorSymulacji>
+    + wykonajKrok() : void
+    + wydajZgodeNaLadowanie(numerLotu : String) : boolean
+    + zglosFOD() : void
+    + usunFOD() : void
+    + dodajObserwatora(obs : ObserwatorSymulacji) : void
+    - powiadomObserwatorow() : void
+}
+
+interface ZrodloDanych <<Strategy>> #FFCC80 {
+    + pobierzNoweLoty() : List<Lot>
+}
+
+class StrategiaLokalna #FFCC80 {
+    + pobierzNoweLoty() : List<Lot>
+}
+
+class LotniskoEPKK #FFF59D {
+    - pasStartowy : PasStartowy
+    - aktywneLoty : List<Lot>
+    + dodajLot(lot : Lot) : void
+    + znajdzLot(numerLotu : String) : Lot
+    + getPasStartowy() : PasStartowy
+    + getAktywneLoty() : List<Lot>
+}
+
+class PasStartowy #FFF59D {
+    - oznaczenie : String
+    - status : StatusPasa
+    - zajmujacyLot : Lot
+    + czyDostepny() : boolean
+    + zajmij(lot : Lot) : boolean
+    + zwolnij() : void
+    + zablokujFOD() : void
+    + odblokuj() : void
+}
+
+class Lot #FFF59D {
+    - numerLotu : String
+    - samolot : Samolot
+    - status : StatusLotu
+    + zmienStatus(status : StatusLotu) : void
+    + getNumerLotu() : String
+    + getStatus() : StatusLotu
+}
+
+class Samolot #FFF59D {
+    - znakWywolawczy : String
+    - model : String
+}
+
+enum StatusPasa #FFF59D {
+    WOLNY
+    ZAJETY
+    ZABLOKOWANY_FOD
+}
+
+enum StatusLotu #FFF59D {
+    ZBLIZANIE
+    LADOWANIE
+    NA_ZIEMI
+    ODEJSCIE_NA_DRUGI_KRAG
+}
+
+' Poziom 1 (góra): Obserwator <- Silnik -> Strategia
+SilnikSymulacji "1" o-left-> "0..*" ObserwatorSymulacji : obserwatorzy
+SilnikSymulacji "1" -right-> "1" ZrodloDanych : zrodlo
+
+' Poziom 2: implementacje wzorców po bokach, model w środku
+ObserwatorSymulacji <|.down. WidokKonsolowy
+ZrodloDanych <|.down. StrategiaLokalna
+SilnikSymulacji "1" *-down- "1" LotniskoEPKK : lotnisko
+
+' Poziom 3: Pas i Lot obok siebie
+LotniskoEPKK "1" *-down- "1" PasStartowy : pasStartowy
+LotniskoEPKK "1" o-down- "0..*" Lot : aktywneLoty
+PasStartowy "0..1" -right- "0..1" Lot : zajmujacyLot
+
+' Poziom 4: Samolot i enumy na samym dole
+PasStartowy -down-> StatusPasa
+Lot "1" *-down- "1" Samolot : samolot
+Lot -down-> StatusLotu
+
+legend bottom left
+  **Kolory warstw:** niebieski = UI (Obserwator), zielony = Silnik, pomarańczowy = Źródło danych (Strategia), żółty = Model.
+  **Ikony typów:** **C** = klasa (class), **I** = interfejs (interface), **E** = typ wyliczeniowy (enum).
+end legend
+
+@enduml
