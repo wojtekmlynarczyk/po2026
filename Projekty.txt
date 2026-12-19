@@ -11,7 +11,7 @@ Kategoria A: Symulacje procesów i systemów (wysoki potencjał na polimorfizm)
 2) System Zarządzania Ulem Pszczelim: Monitorowanie kolonii (temperatura, wilgotność, zapasy miodu), harmonogram przeglądów i alerty o rojeniu. Amelia Smosna, Martyna Kot
 
 3) Symulator Sortowni Paczek: Taśmociąg z czujnikami, sortowanie paczek według wagi/kierunku/priorytetu na odpowiednie rampy.
-
+Weronika Rozpondek
 4) Model Reaktora Chemicznego (uproszczony): Kontrola temperatury, ciśnienia i stężenia reagentów z regułami bezpieczeństwa i alarmami.
 
 5) Symulator Śluzy Wodnej na Kanale: Sterowanie poziomem wody, kolejką statków oczekujących i sekwencją otwierania wrót.
@@ -29,6 +29,7 @@ Wiktor Gucwa, Karol Kantor
 Kategoria B: Tematy bardziej techniczne (sieci, systemy, niższy poziom)
 
 11) Mini Serwer HTTP: Własna implementacja serwera obsługującego żądania GET/POST, routing ścieżek i serwowanie plików statycznych (biblioteka gniazd/Sockets, bez frameworków webowych).
+Bartosz Czyszczoń
 
 12) Rozproszony Czat Klient-Serwer: Komunikacja wielu klientów przez gniazda sieciowe, pokoje rozmów, obsługa rozłączeń i historii wiadomości.
 Hubert Czajkowski, Bartłomiej Kupiec 
@@ -69,7 +70,7 @@ Bartosz Myśliwiec, Przemysław Pakuła
 29) System Generowania Losowych Lochów (Procedural Dungeon Generator): Algorytm generujący połączone pomieszczenia i korytarze, rozmieszczenie przeciwników/skarbów według reguł.
 Jakub Kłucjasz, Bartosz Skowroński
 30) Gra Logiczna Puzzle z Mechaniką Grawitacji (np. typu "2048" lub "Match-3"): Plansza z klockami, reguły łączenia/znikania, system punktacji i poziom trudności.
-
+Mateusz Janas,Beniamin Hager
 Kategoria D: Systemy specjalistyczne i domenowe (Idealne na diagramy przypadków użycia)
 
 31) System Zarządzania Laboratorium Badawczym: Rezerwacja aparatury, próbki i ich cykl życia (pobranie -> analiza -> archiwizacja), harmonogram badań.
@@ -120,3 +121,7 @@ a dyspozytorom analizowanie zdarzeń, ustalanie priorytetów, przydzielanie odpo
 Andrzej Klimek, Cristian Święs
 54) System zarządzania asortymentem sklepu odzieżowego - oferta produktów (kategorie, ceny), sala sprzedaży (sprzedaż produktów, ilość sztuk na sali, wysyłanie requestów na magazyn), stan magazynowy (lokalizacja towaru, uzupełnianie towaru na sklepie, restock magazynu).
 Jakub Gut, Szymon Mordziński
+55) Symulator Kawiarni: Model obsługi zróżnicowanych profili klientów, komponowania napojów, zużycia składników i strategii pracy baristów w godzinach szczytu.
+Karolina Waga, Aleksandra Matus
+
+System do prowadzenia ligi bowlingowej DMP (scoring, terminarz, tabele, statystyki) - Patryk Antosiak, Aleksandra Mierzejewska
