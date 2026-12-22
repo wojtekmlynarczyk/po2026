@@ -1,8 +1,14 @@
 package model;
 
 public enum StatusLotu {
+    OCZEKUJACY,
     ZBLIZANIE,
     LADOWANIE,
+    KOLOWANIE_DO_STARTU,
+    START,
+    W_POWIETRZU,
+    ODEJSCIE_NA_DRUGI_KRAG,
     NA_ZIEMI,
-    ODEJSCIE_NA_DRUGI_KRAG
+    PRZEKIEROWANY,
+    ROZBITY
 }

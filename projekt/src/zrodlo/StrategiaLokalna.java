@@ -8,13 +8,19 @@ import java.util.List;
 import java.util.Random;
 
 public class StrategiaLokalna implements ZrodloDanych {
-    private static final String[] LINIE = {"LO", "FR", "W6", "LH", "KL"};
+    private static final String[] LINIE = {"LO", "FR", "W6", "LH", "KL", "GA"};
     private static final String[] MODELE = {
+            "Cessna 172",
+            "Piper PA-28",
+            "Diamond DA40",
             "Boeing 737-800",
             "Airbus A320",
             "Embraer 195",
             "Boeing 737 MAX 8",
-            "Airbus A321neo"
+            "Airbus A321neo",
+            "Boeing 777-300ER",
+            "Boeing 787-9",
+            "Airbus A350-900"
     };
 
     private final Random random = new Random();
@@ -22,7 +28,7 @@ public class StrategiaLokalna implements ZrodloDanych {
     @Override
     public List<Lot> pobierzNoweLoty() {
         List<Lot> noweLoty = new ArrayList<>();
-        int liczbaLotow = 1 + random.nextInt(2); // generuje 1 lub 2 loty na krok
+        int liczbaLotow = 1 + random.nextInt(2);
 
         for (int i = 0; i < liczbaLotow; i++) {
             String linia = LINIE[random.nextInt(LINIE.length)];

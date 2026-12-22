@@ -1,5 +1,5 @@
 @startuml
-title Diagram klas (v2) — Symulator Dyspozytorni Lotniczej EPKK
+title Diagram klas (v3) — Symulator Dyspozytorni Lotniczej EPKK
 
 top to bottom direction
 skinparam classAttributeIconSize 0
@@ -28,6 +28,36 @@ class ProfilSpalania #FFF59D {
 
 class KatalogModeli #FFF59D {
     + pobierzProfilDlaModelu(model : String) : ProfilSpalania
+    + rozpoznajKategorie(model : String) : KategoriaSamolotu
+}
+
+enum RodzajOperacji #FFF59D {
+    PRZYLOT
+    ODLOT
+}
+
+enum TypZagrozenia #FFF59D {
+    BRAK
+    RYZYKO_PTAKI
+    BLOKADA_PASA
+    OGRANICZENIE_RUCHU
+}
+
+class ZdarzenieLosowe #FFF59D {
+    - id : String
+    - nazwa : String
+    - rodzaj : RodzajOperacji
+    - zagrozenie : TypZagrozenia
+    - waga : double
+    - szansaWypadkuPrzyRyzyku : double
+    + czyWymagaDecyzjiRyzyka() : boolean
+}
+
+class GeneratorZdarzen #C8E6C9 {
+    - prawdopodobienstwoOgolne : double
+    - pulaZdarzen : List<ZdarzenieLosowe>
+    + losujZdarzenie() : ZdarzenieLosowe
+    + losujSzanseWypadku(zdarzenie : ZdarzenieLosowe) : boolean
 }
 
 class ZegarSymulacji #C8E6C9 {
@@ -54,7 +84,8 @@ class SilnikSymulacji <<Subject>> #C8E6C9 {
     - generatorZdarzen : GeneratorZdarzen
     - obserwatorzy : List<ObserwatorSymulacji>
     + wykonajKrok(minuty : int) : void
-    + wydajZgodeNaLadowanie(numerLotu : String) : boolean
+    + wydajZgodeNaLadowanie(numerLotu : String, wymusPrzyRyzyku : boolean) : boolean
+    + wydajZgodeNaStart(numerLotu : String, wymusPrzyRyzyku : boolean) : boolean
     + przekierujLot(numerLotu : String) : boolean
     + zglosFOD() : void
     + usunFOD() : void
@@ -74,35 +105,42 @@ class StrategiaCSV #FFCC80 {
     + pobierzLotyDoCzasu(czas : LocalTime) : List<Lot>
 }
 
-class GeneratorZdarzen #C8E6C9 {
-    - prawdopodobienstwoOgolne : double
-    + losujZdarzenie() : ScenariuszZdarzenia
-}
-
-enum ScenariuszZdarzenia #FFF59D {
-    BRAK
-    FOD_PAS
-    WTARGNIECE_PLYTA
-    MGŁA_WIDZIALNOSC
-    OPOZNIENIE_RUCHU
-}
-
 class LotniskoEPKK #FFF59D {
     - pasStartowy : PasStartowy
-    - aktywneLoty : List<Lot>
+    - aktywnePrzyloty : List<Lot>
+    - kolejkaOdlotow : List<Lot>
     - zakonczoneLoty : List<Lot>
     - przekierowaneLoty : List<Lot>
+    - zdarzeniaAwaryjne : List<Lot>
     + dodajLot(lot : Lot) : void
     + archiwizujLot(lot : Lot) : void
     + przekieruj(lot : Lot) : void
+    + zarejestrujWypadek(lot : Lot, powód : String) : void
     + znajdzLot(numerLotu : String) : Lot
-    + getAktywneLoty() : List<Lot>
-    + getZakonczoneLoty() : List<Lot>
-    + getPrzekierowaneLoty() : List<Lot>
+}
+
+class PasStartowy #FFF59D {
+    - oznaczenie : String
+    - status : StatusPasa
+    - zajmujacyLot : Lot
+    - aktywneZagrozenie : ZdarzenieLosowe
+    + czyDostepnyDoOperacji(wymusPrzyRyzyku : boolean) : boolean
+    + zajmij(lot : Lot, rodzaj : RodzajOperacji) : boolean
+    + zwolnij() : void
+    + zablokujFOD() : void
+    + odblokuj() : void
+}
+
+enum StatusPasa #FFF59D {
+    WOLNY
+    ZAJETY
+    ZABLOKOWANY_FOD
+    ZAMKNIETY_WYPADEK
 }
 
 class Lot #FFF59D {
     - numerLotu : String
+    - kierunek : RodzajOperacji
     - planowanyCzas : LocalTime
     - opoznienieMin : int
     - paliwoKg : double
@@ -124,9 +162,13 @@ enum StatusLotu #FFF59D {
     OCZEKUJACY
     ZBLIZANIE
     LADOWANIE
+    KOŁOWANIE_DO_STARTU
+    START
+    W_POWIETRZU
     ODEJSCIE_NA_DRUGI_KRAG
     NA_ZIEMI
     PRZEKIEROWANY
+    ROZBITY
 }
 
 SilnikSymulacji "1" *-- "1" ZegarSymulacji
@@ -139,15 +181,27 @@ ObserwatorSymulacji <|.. WidokKonsolowy
 ZrodloDanych <|.. StrategiaLokalna
 ZrodloDanych <|.. StrategiaCSV
 
-GeneratorZdarzen --> ScenariuszZdarzenia
+GeneratorZdarzen "1" o-- "0..*" ZdarzenieLosowe
+ZdarzenieLosowe --> RodzajOperacji
+ZdarzenieLosowe --> TypZagrozenia
+
 KatalogModeli --> ProfilSpalania
 ProfilSpalania --> KategoriaSamolotu
 
-LotniskoEPKK "1" o-- "0..*" Lot : aktywneLoty
+LotniskoEPKK "1" *-- "1" PasStartowy
+LotniskoEPKK "1" o-- "0..*" Lot : aktywnePrzyloty
+LotniskoEPKK "1" o-- "0..*" Lot : kolejkaOdlotow
 LotniskoEPKK "1" o-- "0..*" Lot : zakonczoneLoty
 LotniskoEPKK "1" o-- "0..*" Lot : przekierowaneLoty
+LotniskoEPKK "1" o-- "0..*" Lot : zdarzeniaAwaryjne
+
+PasStartowy --> StatusPasa
+PasStartowy --> ZdarzenieLosowe
+PasStartowy "1" --> "0..1" Lot : zajmujacyLot
+
 Lot "1" *-- "1" Samolot
-Samolot --> ProfilSpalania
+Lot --> RodzajOperacji
 Lot --> StatusLotu
+Samolot --> ProfilSpalania
 
 @enduml

@@ -5,6 +5,7 @@ import java.util.Objects;
 public class Samolot {
     private final String znakWywolawczy;
     private final String model;
+    private final ProfilSpalania profil;
 
     public Samolot(String znakWywolawczy, String model) {
         Objects.requireNonNull(znakWywolawczy, "Znak wywoławczy nie może być null");
@@ -17,6 +18,7 @@ public class Samolot {
         }
         this.znakWywolawczy = znakWywolawczy;
         this.model = model;
+        this.profil = KatalogModeli.pobierzProfilDlaModelu(model);
     }
 
     public String getZnakWywolawczy() {
@@ -27,8 +29,12 @@ public class Samolot {
         return model;
     }
 
+    public ProfilSpalania getProfil() {
+        return profil;
+    }
+
     @Override
     public String toString() {
-        return znakWywolawczy + " (" + model + ")";
+        return znakWywolawczy + " (" + model + ", " + profil.getKategoria() + ")";
     }
 }
