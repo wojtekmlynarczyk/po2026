@@ -56,7 +56,7 @@ public class TestSymulacji {
         LotniskoEPKK lotnisko = new LotniskoEPKK(pas);
         List<Lot> kolejka = new ArrayList<>();
         kolejka.add(new Lot("LO101", new Samolot("SP-LWA", "Boeing 737-800")));
-        ZrodloDanych zrodlo = () -> {
+        ZrodloDanych zrodlo = czas -> {
             List<Lot> kopia = new ArrayList<>(kolejka);
             kolejka.clear();
             return kopia;
@@ -83,7 +83,7 @@ public class TestSymulacji {
         PasStartowy pas = new PasStartowy("07/25");
         LotniskoEPKK lotnisko = new LotniskoEPKK(pas);
         Lot lot = new Lot("FR202", new Samolot("SP-RKA", "Boeing 737 MAX 8"));
-        ZrodloDanych zrodlo = () -> List.of(lot);
+        ZrodloDanych zrodlo = czas -> List.of(lot);
 
         SilnikSymulacji silnik = new SilnikSymulacji(lotnisko, zrodlo);
         silnik.dodajObserwatora(new CichyObserwator());
@@ -107,7 +107,7 @@ public class TestSymulacji {
     private static void testDuplikatowFOD() {
         PasStartowy pas = new PasStartowy("07/25");
         LotniskoEPKK lotnisko = new LotniskoEPKK(pas);
-        ZrodloDanych zrodlo = List::of;
+        ZrodloDanych zrodlo = czas -> List.of();
         CichyObserwator obs = new CichyObserwator();
 
         SilnikSymulacji silnik = new SilnikSymulacji(lotnisko, zrodlo);

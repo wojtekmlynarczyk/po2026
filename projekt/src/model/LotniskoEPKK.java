@@ -8,7 +8,10 @@ import java.util.Objects;
 public class LotniskoEPKK {
     private final PasStartowy pasStartowy;
     private final List<Lot> aktywneLoty = new ArrayList<>();
+    private final List<Lot> kolejkaOdlotow = new ArrayList<>();
     private final List<Lot> zakonczoneLoty = new ArrayList<>();
+    private final List<Lot> przekierowaneLoty = new ArrayList<>();
+    private final List<Lot> zdarzeniaAwaryjne = new ArrayList<>();
 
     public LotniskoEPKK(PasStartowy pasStartowy) {
         this.pasStartowy = Objects.requireNonNull(pasStartowy, "Pas startowy nie może być null");
@@ -22,7 +25,13 @@ public class LotniskoEPKK {
         if (numer == null || numer.isBlank()) {
             return;
         }
-        if (znajdzLot(numer) == null) {
+        if (znajdzLot(numer) != null) {
+            return;
+        }
+
+        if (lot.getKierunek() == RodzajOperacji.ODLOT) {
+            kolejkaOdlotow.add(lot);
+        } else {
             aktywneLoty.add(lot);
         }
     }
@@ -32,8 +41,33 @@ public class LotniskoEPKK {
             return;
         }
         aktywneLoty.remove(lot);
+        kolejkaOdlotow.remove(lot);
         if (!zakonczoneLoty.contains(lot)) {
             zakonczoneLoty.add(lot);
+        }
+    }
+
+    public void przekieruj(Lot lot) {
+        if (lot == null) {
+            return;
+        }
+        aktywneLoty.remove(lot);
+        kolejkaOdlotow.remove(lot);
+        lot.zmienStatus(StatusLotu.PRZEKIEROWANY);
+        if (!przekierowaneLoty.contains(lot)) {
+            przekierowaneLoty.add(lot);
+        }
+    }
+
+    public void zarejestrujWypadek(Lot lot) {
+        if (lot == null) {
+            return;
+        }
+        aktywneLoty.remove(lot);
+        kolejkaOdlotow.remove(lot);
+        lot.zmienStatus(StatusLotu.ROZBITY);
+        if (!zdarzeniaAwaryjne.contains(lot)) {
+            zdarzeniaAwaryjne.add(lot);
         }
     }
 
@@ -42,8 +76,12 @@ public class LotniskoEPKK {
             return null;
         }
         for (Lot lot : aktywneLoty) {
-            String numer = lot.getNumerLotu();
-            if (numer != null && numerLotu.equalsIgnoreCase(numer)) {
+            if (numerLotu.equalsIgnoreCase(lot.getNumerLotu())) {
+                return lot;
+            }
+        }
+        for (Lot lot : kolejkaOdlotow) {
+            if (numerLotu.equalsIgnoreCase(lot.getNumerLotu())) {
                 return lot;
             }
         }
@@ -58,7 +96,19 @@ public class LotniskoEPKK {
         return Collections.unmodifiableList(aktywneLoty);
     }
 
+    public List<Lot> getKolejkaOdlotow() {
+        return Collections.unmodifiableList(kolejkaOdlotow);
+    }
+
     public List<Lot> getZakonczoneLoty() {
         return Collections.unmodifiableList(zakonczoneLoty);
+    }
+
+    public List<Lot> getPrzekierowaneLoty() {
+        return Collections.unmodifiableList(przekierowaneLoty);
+    }
+
+    public List<Lot> getZdarzeniaAwaryjne() {
+        return Collections.unmodifiableList(zdarzeniaAwaryjne);
     }
 }
