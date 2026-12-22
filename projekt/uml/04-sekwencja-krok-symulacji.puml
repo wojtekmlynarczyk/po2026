@@ -1,0 +1,91 @@
+@startuml
+title Diagram sekwencji — Wykonanie kroku symulacji (EPKK)
+
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam sequenceMessageAlign center
+
+actor "Kontroler ATC" as ATC
+participant "Main" as Main
+participant "SilnikSymulacji" as Silnik #C8E6C9
+participant "LotniskoEPKK" as Lotnisko #FFF59D
+participant "PasStartowy" as Pas #FFF59D
+participant "Lot" as Lot #FFF59D
+participant "ZrodloDanych" as Zrodlo #FFCC80
+participant "ObserwatorSymulacji" as Obs #BBDEFB
+
+ATC -> Main : wybór opcji 1
+activate Main
+Main -> Silnik : wykonajKrok()
+activate Silnik
+
+== 1. Zakończenie bieżącego lądowania ==
+
+Silnik -> Lotnisko : getPasStartowy()
+activate Lotnisko
+Lotnisko --> Silnik : pas
+deactivate Lotnisko
+
+Silnik -> Pas : getZajmujacyLot()
+activate Pas
+Pas --> Silnik : ladujacy
+deactivate Pas
+
+opt ladujacy != null && ladujacy.getStatus() == LADOWANIE
+    Silnik -> Lot : getStatus()
+    activate Lot
+    Lot --> Silnik : LADOWANIE
+    deactivate Lot
+
+    Silnik -> Lot : zmienStatus(StatusLotu.NA_ZIEMI)
+    activate Lot
+    deactivate Lot
+
+    Silnik -> Pas : zwolnij()
+    activate Pas
+    deactivate Pas
+end
+
+== 2. Powrót lotów z drugiego kręgu ==
+
+Silnik -> Lotnisko : getAktywneLoty()
+activate Lotnisko
+Lotnisko --> Silnik : aktywneLoty
+deactivate Lotnisko
+
+loop dla każdego lotu z aktywneLoty
+    Silnik -> Lot : getStatus()
+    activate Lot
+    Lot --> Silnik : status
+    deactivate Lot
+
+    opt status == ODEJSCIE_NA_DRUGI_KRAG
+        Silnik -> Lot : zmienStatus(StatusLotu.ZBLIZANIE)
+        activate Lot
+        deactivate Lot
+    end
+end
+
+== 3. Pobranie i dodanie nowych lotów ==
+
+Silnik -> Zrodlo : pobierzNoweLoty()
+activate Zrodlo
+Zrodlo --> Silnik : noweLoty
+deactivate Zrodlo
+
+loop dla każdego lotu z noweLoty
+    Silnik -> Lotnisko : dodajLot(lot)
+    activate Lotnisko
+    deactivate Lotnisko
+end
+
+== 4. Odświeżenie widoku ==
+
+Silnik -> Silnik : powiadomObserwatorow()
+Silnik -> Obs : aktualizuj(lotnisko)
+Obs --> ATC : zaktualizowany stan pasa i lotów
+
+deactivate Silnik
+deactivate Main
+
+@enduml

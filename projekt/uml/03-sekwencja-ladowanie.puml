@@ -1,0 +1,69 @@
+@startuml
+title Diagram sekwencji — Wydanie zgody na lądowanie (EPKK)
+
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam sequenceMessageAlign center
+
+actor "Kontroler ATC" as ATC
+participant "Main\n(Menu ATC)" as Main
+participant "SilnikSymulacji" as Silnik #C8E6C9
+participant "LotniskoEPKK" as Lotnisko #FFF59D
+participant "PasStartowy" as Pas #FFF59D
+participant "Lot" as Lot #FFF59D
+participant "ObserwatorSymulacji\n(WidokKonsolowy)" as Obs #BBDEFB
+
+ATC -> Main : wybór opcji 2 (numerLotu)
+activate Main
+
+Main -> Silnik : wydajZgodeNaLadowanie(numerLotu)
+activate Silnik
+
+Silnik -> Lotnisko : znajdzLot(numerLotu)
+activate Lotnisko
+Lotnisko --> Silnik : lot (lub null)
+deactivate Lotnisko
+
+opt lot != null
+    Silnik -> Lot : getStatus()
+    activate Lot
+    Lot --> Silnik : status
+    deactivate Lot
+end
+
+Silnik -> Lotnisko : getPasStartowy()
+activate Lotnisko
+Lotnisko --> Silnik : pas
+deactivate Lotnisko
+
+Silnik -> Pas : czyDostepny()
+activate Pas
+Pas --> Silnik : dostepny
+deactivate Pas
+
+alt lot istnieje, status to ZBLIZANIE lub ODEJSCIE_NA_DRUGI_KRAG oraz pas dostępny
+    Silnik -> Pas : zajmij(lot)
+    activate Pas
+    Pas --> Silnik : true
+    deactivate Pas
+
+    Silnik -> Lot : zmienStatus(StatusLotu.LADOWANIE)
+    activate Lot
+    deactivate Lot
+
+    Silnik -> Silnik : powiadomObserwatorow()
+    Silnik -> Obs : aktualizuj(lotnisko)
+    Obs --> ATC : aktualny stan pasa i lotów
+    Silnik --> Main : true
+else brak lotu, zły status lub pas niedostępny (ZAJETY / ZABLOKOWANY_FOD)
+    Silnik -> Silnik : powiadomAlertem(komunikat)
+    Silnik -> Obs : zglosAlert(komunikat)
+    Obs --> ATC : wyświetlenie alertu ATC
+    Silnik --> Main : false
+end
+
+deactivate Silnik
+Main --> ATC : wynik operacji
+deactivate Main
+
+@enduml

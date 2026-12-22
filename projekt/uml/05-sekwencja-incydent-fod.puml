@@ -1,0 +1,81 @@
+@startuml
+title Diagram sekwencji — Zarządzanie incydentem FOD (EPKK)
+
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam sequenceMessageAlign center
+
+actor "Kontroler ATC" as ATC
+participant "Main" as Main
+participant "SilnikSymulacji" as Silnik #C8E6C9
+participant "LotniskoEPKK" as Lotnisko #FFF59D
+participant "PasStartowy" as Pas #FFF59D
+participant "Lot" as Lot #FFF59D
+participant "ObserwatorSymulacji" as Obs #BBDEFB
+
+== 1. Zgłoszenie incydentu FOD (blokada pasa) ==
+
+ATC -> Main : wybór opcji 3
+activate Main
+Main -> Silnik : zglosFOD()
+activate Silnik
+
+Silnik -> Lotnisko : getPasStartowy()
+activate Lotnisko
+Lotnisko --> Silnik : pas
+deactivate Lotnisko
+
+Silnik -> Pas : getZajmujacyLot()
+activate Pas
+Pas --> Silnik : ladujacy
+deactivate Pas
+
+Silnik -> Pas : zablokujFOD()
+activate Pas
+deactivate Pas
+
+alt ladujacy != null
+    Silnik -> Lot : zmienStatus(StatusLotu.ODEJSCIE_NA_DRUGI_KRAG)
+    activate Lot
+    deactivate Lot
+
+    Silnik -> Silnik : powiadomAlertem("INCYDENT FOD! ... odesłany na drugi krąg!")
+    Silnik -> Obs : zglosAlert(komunikat)
+    Obs --> ATC : alert o blokadzie i odejściu lotu
+else pas nie był zajęty
+    Silnik -> Silnik : powiadomAlertem("INCYDENT FOD! Pas został zablokowany.")
+    Silnik -> Obs : zglosAlert(komunikat)
+    Obs --> ATC : alert o blokadzie pasa
+end
+
+Silnik -> Silnik : powiadomObserwatorow()
+Silnik -> Obs : aktualizuj(lotnisko)
+Obs --> ATC : zaktualizowany stan pasa i lotów
+
+deactivate Silnik
+deactivate Main
+
+== 2. Usunięcie FOD (odblokowanie pasa) ==
+
+ATC -> Main : wybór opcji 4
+activate Main
+Main -> Silnik : usunFOD()
+activate Silnik
+
+Silnik -> Lotnisko : getPasStartowy()
+activate Lotnisko
+Lotnisko --> Silnik : pas
+deactivate Lotnisko
+
+Silnik -> Pas : odblokuj()
+activate Pas
+deactivate Pas
+
+Silnik -> Silnik : powiadomObserwatorow()
+Silnik -> Obs : aktualizuj(lotnisko)
+Obs --> ATC : zaktualizowany stan pasa i lotów
+
+deactivate Silnik
+deactivate Main
+
+@enduml
