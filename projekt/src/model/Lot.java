@@ -1,5 +1,6 @@
 package model;
 
+import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
@@ -15,7 +16,6 @@ public class Lot {
     private double paliwoKg;
     private StatusLotu status;
 
-    // Stary konstruktor zostaje na razie dla kompatybilności z obecnym kodem i testami
     public Lot(String numerLotu, Samolot samolot) {
         this(
                 numerLotu,
@@ -48,26 +48,36 @@ public class Lot {
 
     private static double domyslnePaliwoDlaSamolotu(Samolot samolot) {
         ProfilSpalania profil = samolot.getProfil();
-        // Zapas na ok. 4 kroki krążenia + divert
         return profil.getSpalanieDivertKg() + 4.0 * profil.getSpalanieHoldingKgNaKrok();
     }
 
     public void aktualizujCzasIPaliwo(int minuty, ProfilSpalania profil) {
+        aktualizujCzasIPaliwo(minuty, null, profil);
+    }
+
+    public void aktualizujCzasIPaliwo(int minuty, LocalTime aktualnyCzas, ProfilSpalania profil) {
         if (minuty <= 0) {
             return;
         }
-        // Naliczamy opóźnienie dla lotów czekających na obsługę
-        if (status == StatusLotu.ZBLIZANIE
+
+        boolean czekaNaObsluge = status == StatusLotu.ZBLIZANIE
                 || status == StatusLotu.ODEJSCIE_NA_DRUGI_KRAG
                 || status == StatusLotu.OCZEKUJACY
-                || status == StatusLotu.KOLOWANIE_DO_STARTU) {
-            this.opoznienieMin += minuty;
+                || status == StatusLotu.KOLOWANIE_DO_STARTU;
+
+        if (czekaNaObsluge) {
+            if (aktualnyCzas != null) {
+                long roznica = Duration.between(planowanyCzas, aktualnyCzas).toMinutes();
+                this.opoznienieMin = (int) Math.max(0, roznica);
+            } else {
+                this.opoznienieMin += minuty;
+            }
         }
 
-        // Spalanie w holdingu liczymy tylko w powietrzu (przyloty czekające / drugi krąg)
+        // Spalanie w holdingu liczymy tylko dla przylotów czekających w powietrzu
         if (kierunek == RodzajOperacji.PRZYLOT
                 && (status == StatusLotu.ZBLIZANIE || status == StatusLotu.ODEJSCIE_NA_DRUGI_KRAG)) {
-            double mnoznikKroku = minuty / 10.0; // bazowo 1 krok = 10 min
+            double mnoznikKroku = minuty / 10.0;
             double zuzycie = profil.getSpalanieHoldingKgNaKrok() * mnoznikKroku;
             this.paliwoKg = Math.max(0.0, this.paliwoKg - zuzycie);
         }

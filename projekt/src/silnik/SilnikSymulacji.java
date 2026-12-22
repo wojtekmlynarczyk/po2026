@@ -87,7 +87,7 @@ public class SilnikSymulacji {
         // 4. Aktualizacja opóźnień i paliwa dla aktywnych przylotów + opóźnień dla odlotów
         List<Lot> doPrzekierowaniaKrytycznego = new ArrayList<>();
         for (Lot lot : lotnisko.getAktywneLoty()) {
-            lot.aktualizujCzasIPaliwo(minuty, lot.getSamolot().getProfil());
+            lot.aktualizujCzasIPaliwo(minuty, zegar.getAktualnyCzas(), lot.getSamolot().getProfil());
             if (lot.czyWymagaDivertu(lot.getSamolot().getProfil()) && lot.getStatus() != StatusLotu.LADOWANIE) {
                 powiadomAlertem("KRYTYCZNE PALIWO! Lot " + lot.getNumerLotu() + " osiągnął rezerwę divertu.");
                 if (lot.getPaliwoKg() <= 0.0) {
@@ -96,7 +96,7 @@ public class SilnikSymulacji {
             }
         }
         for (Lot lot : lotnisko.getKolejkaOdlotow()) {
-            lot.aktualizujCzasIPaliwo(minuty, lot.getSamolot().getProfil());
+            lot.aktualizujCzasIPaliwo(minuty, zegar.getAktualnyCzas(), lot.getSamolot().getProfil());
         }
         for (Lot lot : doPrzekierowaniaKrytycznego) {
             lotnisko.przekieruj(lot);
