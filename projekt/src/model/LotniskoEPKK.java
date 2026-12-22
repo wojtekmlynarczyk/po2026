@@ -17,7 +17,11 @@ public class LotniskoEPKK {
         if (lot == null) {
             return;
         }
-        if (znajdzLot(lot.getNumerLotu()) == null) {
+        String numer = lot.getNumerLotu();
+        if (numer == null || numer.isBlank()) {
+            return;
+        }
+        if (znajdzLot(numer) == null) {
             aktywneLoty.add(lot);
         }
     }
@@ -27,7 +31,8 @@ public class LotniskoEPKK {
             return null;
         }
         for (Lot lot : aktywneLoty) {
-            if (numerLotu.equalsIgnoreCase(lot.getNumerLotu())) {
+            String numer = lot.getNumerLotu();
+            if (numer != null && numerLotu.equalsIgnoreCase(numer)) {
                 return lot;
             }
         }

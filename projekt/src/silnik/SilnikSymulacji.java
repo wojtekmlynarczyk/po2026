@@ -4,11 +4,13 @@ import model.Lot;
 import model.LotniskoEPKK;
 import model.PasStartowy;
 import model.StatusLotu;
+import model.StatusPasa;
 import widok.ObserwatorSymulacji;
 import zrodlo.ZrodloDanych;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class SilnikSymulacji {
     private final LotniskoEPKK lotnisko;
@@ -16,8 +18,8 @@ public class SilnikSymulacji {
     private final List<ObserwatorSymulacji> obserwatorzy = new ArrayList<>();
 
     public SilnikSymulacji(LotniskoEPKK lotnisko, ZrodloDanych zrodlo) {
-        this.lotnisko = lotnisko;
-        this.zrodlo = zrodlo;
+        this.lotnisko = Objects.requireNonNull(lotnisko, "Lotnisko nie może być null");
+        this.zrodlo = Objects.requireNonNull(zrodlo, "Źródło danych nie może być null");
     }
 
     public void dodajObserwatora(ObserwatorSymulacji obs) {
@@ -79,8 +81,12 @@ public class SilnikSymulacji {
 
     public void zglosFOD() {
         PasStartowy pas = lotnisko.getPasStartowy();
-        Lot ladujacy = pas.getZajmujacyLot();
+        if (pas.getStatus() == StatusPasa.ZABLOKOWANY_FOD) {
+            powiadomAlertem("INCYDENT FOD! Pas " + pas.getOznaczenie() + " jest już zablokowany.");
+            return;
+        }
 
+        Lot ladujacy = pas.getZajmujacyLot();
         pas.zablokujFOD();
 
         if (ladujacy != null) {
@@ -96,7 +102,13 @@ public class SilnikSymulacji {
 
     public void usunFOD() {
         PasStartowy pas = lotnisko.getPasStartowy();
+        if (pas.getStatus() != StatusPasa.ZABLOKOWANY_FOD) {
+            powiadomAlertem("FOD: Pas " + pas.getOznaczenie() + " nie jest zablokowany przez FOD.");
+            return;
+        }
+
         pas.odblokuj();
+        powiadomAlertem("FOD usunięty: Pas " + pas.getOznaczenie() + " jest ponownie wolny.");
         powiadomObserwatorow();
     }
 
