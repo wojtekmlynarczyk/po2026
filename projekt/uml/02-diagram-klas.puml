@@ -16,6 +16,7 @@ interface ObserwatorSymulacji <<Observer>> #BBDEFB {
 
 class WidokKonsolowy #BBDEFB {
     + aktualizuj(lotnisko : LotniskoEPKK) : void
+    + wyswietlWszystkieLoty(lotnisko : LotniskoEPKK) : void
     + zglosAlert(komunikat : String) : void
 }
 
@@ -46,10 +47,13 @@ class StrategiaLokalna #FFCC80 {
 class LotniskoEPKK #FFF59D {
     - pasStartowy : PasStartowy
     - aktywneLoty : List<Lot>
+    - zakonczoneLoty : List<Lot>
     + dodajLot(lot : Lot) : void
+    + archiwizujLot(lot : Lot) : void
     + znajdzLot(numerLotu : String) : Lot
     + getPasStartowy() : PasStartowy
     + getAktywneLoty() : List<Lot>
+    + getZakonczoneLoty() : List<Lot>
 }
 
 class PasStartowy #FFF59D {
@@ -111,6 +115,7 @@ SilnikSymulacji "1" *-down- "1" LotniskoEPKK : lotnisko
 ' Poziom 3: Pas i Lot obok siebie
 LotniskoEPKK "1" *-down- "1" PasStartowy : pasStartowy
 LotniskoEPKK "1" o-down- "0..*" Lot : aktywneLoty
+LotniskoEPKK "1" o-down- "0..*" Lot : zakonczoneLoty
 PasStartowy "1" -right-> "0..1" Lot : zajmujacyLot
 
 ' Poziom 4: Samolot i enumy na samym dole

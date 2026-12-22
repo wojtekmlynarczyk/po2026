@@ -19,7 +19,7 @@ activate Main
 Main -> Silnik : wykonajKrok()
 activate Silnik
 
-== 1. Zakończenie bieżącego lądowania ==
+== 1. Zakończenie bieżącego lądowania i archiwizacja ==
 
 Silnik -> Lotnisko : getPasStartowy()
 activate Lotnisko
@@ -44,6 +44,10 @@ opt ladujacy != null && ladujacy.getStatus() == LADOWANIE
     Silnik -> Pas : zwolnij()
     activate Pas
     deactivate Pas
+
+    Silnik -> Lotnisko : archiwizujLot(ladujacy)
+    activate Lotnisko
+    deactivate Lotnisko
 end
 
 == 2. Powrót lotów z drugiego kręgu ==
