@@ -7,7 +7,8 @@ import java.util.Objects;
 
 public class LotniskoEPKK {
     private final PasStartowy pasStartowy;
-    private final List<Lot> aktywneLoty = new ArrayList<>(); //Nie można usunąć całej listy, ale dodać i usunąć rzeczy z niej można
+    private final List<Lot> aktywneLoty = new ArrayList<>();
+    private final List<Lot> zakonczoneLoty = new ArrayList<>();
 
     public LotniskoEPKK(PasStartowy pasStartowy) {
         this.pasStartowy = Objects.requireNonNull(pasStartowy, "Pas startowy nie może być null");
@@ -23,6 +24,16 @@ public class LotniskoEPKK {
         }
         if (znajdzLot(numer) == null) {
             aktywneLoty.add(lot);
+        }
+    }
+
+    public void archiwizujLot(Lot lot) {
+        if (lot == null) {
+            return;
+        }
+        aktywneLoty.remove(lot);
+        if (!zakonczoneLoty.contains(lot)) {
+            zakonczoneLoty.add(lot);
         }
     }
 
@@ -45,5 +56,9 @@ public class LotniskoEPKK {
 
     public List<Lot> getAktywneLoty() {
         return Collections.unmodifiableList(aktywneLoty);
+    }
+
+    public List<Lot> getZakonczoneLoty() {
+        return Collections.unmodifiableList(zakonczoneLoty);
     }
 }

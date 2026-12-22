@@ -29,6 +29,7 @@ public class Main {
             System.out.println("2. Wydaj zgodę na lądowanie");
             System.out.println("3. Zgłoś incydent FOD (blokada pasa)");
             System.out.println("4. Usuń FOD (odblokowanie pasa)");
+            System.out.println("5. Pokaż wszystkie loty (aktywne i zakończone)");
             System.out.println("0. Zakończ symulację");
             System.out.print("Twój wybór: ");
 
@@ -49,12 +50,15 @@ public class Main {
                 case "4":
                     silnik.usunFOD();
                     break;
+                case "5":
+                    widok.wyswietlWszystkieLoty(lotnisko);
+                    break;
                 case "0":
                     dziala = false;
                     System.out.println("Zamykanie symulatora EPKK...");
                     break;
                 default:
-                    System.out.println("Nieprawidłowa opcja. Wybierz 0-4.");
+                    System.out.println("Nieprawidłowa opcja. Wybierz 0-5.");
             }
         }
 

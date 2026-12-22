@@ -35,6 +35,34 @@ public class WidokKonsolowy implements ObserwatorSymulacji {
         System.out.println("==========================================\n");
     }
 
+    public void wyswietlWszystkieLoty(LotniskoEPKK lotnisko) {
+        List<Lot> aktywne = lotnisko.getAktywneLoty();
+        List<Lot> zakonczone = lotnisko.getZakonczoneLoty();
+
+        System.out.println("\n==========================================");
+        System.out.println("   LOTNISKO EPKK - AKTYWNE I ZAKOŃCZONE   ");
+        System.out.println("==========================================");
+        System.out.println("AKTYWNE / NADCHODZĄCE (" + aktywne.size() + "):");
+        if (aktywne.isEmpty()) {
+            System.out.println("  (brak)");
+        } else {
+            for (Lot lot : aktywne) {
+                System.out.println("  - " + lot);
+            }
+        }
+
+        System.out.println("------------------------------------------");
+        System.out.println("ZAKOŃCZONE / PRZESZŁE (" + zakonczone.size() + "):");
+        if (zakonczone.isEmpty()) {
+            System.out.println("  (brak)");
+        } else {
+            for (Lot lot : zakonczone) {
+                System.out.println("  - " + lot);
+            }
+        }
+        System.out.println("==========================================\n");
+    }
+
     @Override
     public void zglosAlert(String komunikat) {
         System.out.println("\n[!!! ALERT ATC !!!] " + komunikat + "\n");

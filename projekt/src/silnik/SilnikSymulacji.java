@@ -31,11 +31,12 @@ public class SilnikSymulacji {
     public void wykonajKrok() {
         PasStartowy pas = lotnisko.getPasStartowy();
 
-        // 1. Jeśli jakiś samolot właśnie lądował, kończy lądowanie i zwalnia pas
+        // 1. Jeśli jakiś samolot właśnie lądował, kończy lądowanie, zwalnia pas i trafia do archiwum
         Lot ladujacy = pas.getZajmujacyLot();
         if (ladujacy != null && ladujacy.getStatus() == StatusLotu.LADOWANIE) {
             ladujacy.zmienStatus(StatusLotu.NA_ZIEMI);
             pas.zwolnij();
+            lotnisko.archiwizujLot(ladujacy);
         }
 
         // 2. Samoloty po odejściu na drugi krąg wracają na podejście (ZBLIZANIE)
