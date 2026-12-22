@@ -13,8 +13,10 @@ import zrodlo.ZrodloDanych;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Random;
 
 public class SilnikSymulacji {
     private final LotniskoEPKK lotnisko;
@@ -22,7 +24,12 @@ public class SilnikSymulacji {
     private final ZrodloDanych zrodlo;
     private final GeneratorZdarzen generatorZdarzen;
     private final List<ObserwatorSymulacji> obserwatorzy = new ArrayList<>();
+    private final List<Lot> kolejkaZgod = new ArrayList<>();
+    private final Random randomRyzyka = new Random();
+
     private ZdarzenieLosowe aktywneZdarzenie;
+    private boolean zdarzenieWymagaDecyzji;
+    private boolean ryzykoZaakceptowane;
 
     public SilnikSymulacji(LotniskoEPKK lotnisko, ZrodloDanych zrodlo) {
         this(lotnisko, zrodlo, new ZegarSymulacji(LocalTime.of(8, 0)), new GeneratorZdarzen(0.0));
@@ -64,10 +71,12 @@ public class SilnikSymulacji {
                 zajmujacy.zmienStatus(StatusLotu.NA_ZIEMI);
                 pas.zwolnij();
                 lotnisko.archiwizujLot(zajmujacy);
+                kolejkaZgod.remove(zajmujacy);
             } else if (zajmujacy.getStatus() == StatusLotu.START) {
                 zajmujacy.zmienStatus(StatusLotu.W_POWIETRZU);
                 pas.zwolnij();
                 lotnisko.archiwizujLot(zajmujacy);
+                kolejkaZgod.remove(zajmujacy);
             }
         }
 
@@ -84,38 +93,135 @@ public class SilnikSymulacji {
             lotnisko.dodajLot(lot);
         }
 
-        // 4. Aktualizacja opóźnień i paliwa dla aktywnych przylotów + opóźnień dla odlotów
+        // 4. Aktualizacja opóźnień i paliwa (użytkownik sam decyduje przy niskim paliwie; awaryjny divert dopiero przy 0 kg)
         List<Lot> doPrzekierowaniaKrytycznego = new ArrayList<>();
         for (Lot lot : lotnisko.getAktywneLoty()) {
             lot.aktualizujCzasIPaliwo(minuty, zegar.getAktualnyCzas(), lot.getSamolot().getProfil());
-            if (lot.czyWymagaDivertu(lot.getSamolot().getProfil()) && lot.getStatus() != StatusLotu.LADOWANIE) {
-                powiadomAlertem("KRYTYCZNE PALIWO! Lot " + lot.getNumerLotu() + " osiągnął rezerwę divertu.");
-                if (lot.getPaliwoKg() <= 0.0) {
-                    doPrzekierowaniaKrytycznego.add(lot);
-                }
+            if (lot.getPaliwoKg() <= 0.0 && lot.getStatus() != StatusLotu.LADOWANIE) {
+                doPrzekierowaniaKrytycznego.add(lot);
             }
         }
         for (Lot lot : lotnisko.getKolejkaOdlotow()) {
             lot.aktualizujCzasIPaliwo(minuty, zegar.getAktualnyCzas(), lot.getSamolot().getProfil());
         }
         for (Lot lot : doPrzekierowaniaKrytycznego) {
+            kolejkaZgod.remove(lot);
             lotnisko.przekieruj(lot);
-            powiadomAlertem("Lot " + lot.getNumerLotu() + " przekierowany z powodu wyczerpania paliwa.");
+            powiadomAlertem("Lot " + lot.getNumerLotu() + " awaryjnie przekierowany — wyczerpano paliwo (0 kg).");
         }
 
-        // 5. Losowanie zdarzenia z puli (jeśli aktywne)
+        // 5. Losowanie zdarzenia z puli — silnik NIE zamyka pasa automatycznie, oddaje decyzję ATC
         ZdarzenieLosowe wylosowane = generatorZdarzen.losujZdarzenie();
         if (wylosowane != null) {
             aktywneZdarzenie = wylosowane;
-            if (wylosowane.getZagrozenie() == TypZagrozenia.BLOKADA_PASA) {
-                zglosFOD();
-            } else {
-                powiadomAlertem("ZDARZENIE [" + wylosowane.getId() + "]: " + wylosowane.getNazwa()
-                        + (wylosowane.czyWymagaDecyzjiRyzyka() ? " (ryzyko przy decyzji ATC!)" : ""));
-            }
+            zdarzenieWymagaDecyzji = true;
+            ryzykoZaakceptowane = false;
+            powiadomAlertem("UWAGA [" + wylosowane.getId() + "]: " + wylosowane.getNazwa()
+                    + " — wymagana decyzja ATC (Zamknij pas lub Ryzykuj).");
+        } else if (ryzykoZaakceptowane) {
+            // Poprzednie zignorowane zagrożenie wygasa po kroku, jeśli nic nowego nie wypadło
+            aktywneZdarzenie = null;
+            ryzykoZaakceptowane = false;
         }
 
+        // 6. Jeśli pas jest wolny i nie ma nierozstrzygniętego zagrożenia, bierzemy kolejny lot z kolejki zgód
+        przetworzKolejkeZgod(false);
+
         powiadomObserwatorow();
+    }
+
+    public boolean dodajDoKolejkiZgod(String numerLotu) {
+        Lot lot = lotnisko.znajdzLot(numerLotu);
+        if (lot == null) {
+            powiadomAlertem("Nie znaleziono lotu o numerze: " + numerLotu);
+            return false;
+        }
+        if (lot.getStatus() == StatusLotu.LADOWANIE || lot.getStatus() == StatusLotu.START) {
+            return true;
+        }
+        if (!kolejkaZgod.contains(lot)) {
+            kolejkaZgod.add(lot);
+            powiadomAlertem("Lot " + lot.getNumerLotu() + " dodany do kolejki zgód (pozycja #" + kolejkaZgod.size() + ").");
+        }
+
+        // Jeśli pas jest wolny i można puścić operację, wchodzi od razu
+        przetworzKolejkeZgod(false);
+        powiadomObserwatorow();
+        return true;
+    }
+
+    public boolean usunZKolejkiZgod(String numerLotu) {
+        Lot lot = lotnisko.znajdzLot(numerLotu);
+        if (lot == null) {
+            return false;
+        }
+        boolean usunieto = kolejkaZgod.remove(lot);
+        if (usunieto) {
+            powiadomAlertem("Lot " + lot.getNumerLotu() + " zdjęty z kolejki zgód (oczekuje).");
+            powiadomObserwatorow();
+        }
+        return usunieto;
+    }
+
+    public int pobierzPozycjeWKolejce(Lot lot) {
+        int idx = kolejkaZgod.indexOf(lot);
+        return idx >= 0 ? idx + 1 : 0;
+    }
+
+    public List<Lot> getKolejkaZgod() {
+        return Collections.unmodifiableList(kolejkaZgod);
+    }
+
+    public void decyzjaZamknijPasDlaZdarzenia() {
+        zdarzenieWymagaDecyzji = false;
+        ryzykoZaakceptowane = false;
+        zglosFOD();
+    }
+
+    public void decyzjaIgnorujZdarzenie() {
+        if (aktywneZdarzenie == null) {
+            return;
+        }
+        zdarzenieWymagaDecyzji = false;
+        ryzykoZaakceptowane = true;
+        powiadomAlertem("Decyzja ATC: pas pozostaje OTWARTY mimo zagrożenia (" + aktywneZdarzenie.getNazwa()
+                + ") — operacje obarczone ryzykiem wypadku!");
+        przetworzKolejkeZgod(false);
+        powiadomObserwatorow();
+    }
+
+    public boolean czyWymagaDecyzjiZdarzenia() {
+        return aktywneZdarzenie != null && zdarzenieWymagaDecyzji;
+    }
+
+    public boolean czyRyzykoZaakceptowane() {
+        return aktywneZdarzenie != null && ryzykoZaakceptowane;
+    }
+
+    private void przetworzKolejkeZgod(boolean powiadom) {
+        if (czyWymagaDecyzjiZdarzenia()) {
+            return;
+        }
+        PasStartowy pas = lotnisko.getPasStartowy();
+        while (pas.czyDostepny() && !kolejkaZgod.isEmpty()) {
+            Lot nastepny = kolejkaZgod.remove(0);
+            if (lotnisko.znajdzLot(nastepny.getNumerLotu()) == null) {
+                continue;
+            }
+            boolean wymus = ryzykoZaakceptowane;
+            boolean ok;
+            if (nastepny.getKierunek() == RodzajOperacji.PRZYLOT) {
+                ok = wydajZgodeNaLadowanieWewnetrzna(nastepny, wymus);
+            } else {
+                ok = wydajZgodeNaStartWewnetrzna(nastepny, wymus);
+            }
+            if (ok) {
+                break;
+            }
+        }
+        if (powiadom) {
+            powiadomObserwatorow();
+        }
     }
 
     public boolean wydajZgodeNaLadowanie(String numerLotu) {
@@ -128,6 +234,12 @@ public class SilnikSymulacji {
             powiadomAlertem("Nie znaleziono lotu o numerze: " + numerLotu);
             return false;
         }
+        boolean wynik = wydajZgodeNaLadowanieWewnetrzna(lot, wymusPrzyRyzyku || ryzykoZaakceptowane);
+        powiadomObserwatorow();
+        return wynik;
+    }
+
+    private boolean wydajZgodeNaLadowanieWewnetrzna(Lot lot, boolean wymusPrzyRyzyku) {
         if (lot.getKierunek() != RodzajOperacji.PRZYLOT) {
             powiadomAlertem("Lot " + lot.getNumerLotu() + " jest odlotem — użyj zgody na start.");
             return false;
@@ -144,24 +256,30 @@ public class SilnikSymulacji {
             return false;
         }
 
-        if (aktywneZdarzenie != null && aktywneZdarzenie.czyWymagaDecyzjiRyzyka() && !wymusPrzyRyzyku) {
+        if (aktywneZdarzenie != null && (aktywneZdarzenie.czyWymagaDecyzjiRyzyka() || zdarzenieWymagaDecyzji) && !wymusPrzyRyzyku) {
             powiadomAlertem("RYZYKO (" + aktywneZdarzenie.getNazwa() + ") dla " + lot.getNumerLotu()
                     + " — potwierdź decyzję z wymuszeniem ryzyka.");
             return false;
         }
 
-        if (aktywneZdarzenie != null && wymusPrzyRyzyku && generatorZdarzen.losujSzanseWypadku(aktywneZdarzenie)) {
+        if (aktywneZdarzenie != null && wymusPrzyRyzyku && czyDoszloDoWypadku(aktywneZdarzenie)) {
+            kolejkaZgod.remove(lot);
             lotnisko.zarejestrujWypadek(lot);
-            powiadomAlertem("WYPADEK PRZY LĄDOWANIU! Lot " + lot.getNumerLotu() + " rozbity (" + aktywneZdarzenie.getNazwa() + ").");
+            pas.zablokujFOD();
+            powiadomAlertem("WYPADEK PRZY LĄDOWANIU! Lot " + lot.getNumerLotu() + " rozbity ("
+                    + aktywneZdarzenie.getNazwa() + "). Pas zablokowany!");
             aktywneZdarzenie = null;
-            powiadomObserwatorow();
+            zdarzenieWymagaDecyzji = false;
+            ryzykoZaakceptowane = false;
             return false;
         }
 
+        kolejkaZgod.remove(lot);
         pas.zajmij(lot);
         lot.zmienStatus(StatusLotu.LADOWANIE);
-        aktywneZdarzenie = null;
-        powiadomObserwatorow();
+        if (wymusPrzyRyzyku) {
+            zdarzenieWymagaDecyzji = false;
+        }
         return true;
     }
 
@@ -171,6 +289,12 @@ public class SilnikSymulacji {
             powiadomAlertem("Nie znaleziono lotu o numerze: " + numerLotu);
             return false;
         }
+        boolean wynik = wydajZgodeNaStartWewnetrzna(lot, wymusPrzyRyzyku || ryzykoZaakceptowane);
+        powiadomObserwatorow();
+        return wynik;
+    }
+
+    private boolean wydajZgodeNaStartWewnetrzna(Lot lot, boolean wymusPrzyRyzyku) {
         if (lot.getKierunek() != RodzajOperacji.ODLOT) {
             powiadomAlertem("Lot " + lot.getNumerLotu() + " jest przylotem — użyj zgody na lądowanie.");
             return false;
@@ -187,25 +311,45 @@ public class SilnikSymulacji {
             return false;
         }
 
-        if (aktywneZdarzenie != null && aktywneZdarzenie.czyWymagaDecyzjiRyzyka() && !wymusPrzyRyzyku) {
+        if (aktywneZdarzenie != null && (aktywneZdarzenie.czyWymagaDecyzjiRyzyka() || zdarzenieWymagaDecyzji) && !wymusPrzyRyzyku) {
             powiadomAlertem("RYZYKO (" + aktywneZdarzenie.getNazwa() + ") dla startu " + lot.getNumerLotu()
                     + " — potwierdź decyzję z wymuszeniem ryzyka.");
             return false;
         }
 
-        if (aktywneZdarzenie != null && wymusPrzyRyzyku && generatorZdarzen.losujSzanseWypadku(aktywneZdarzenie)) {
+        if (aktywneZdarzenie != null && wymusPrzyRyzyku && czyDoszloDoWypadku(aktywneZdarzenie)) {
+            kolejkaZgod.remove(lot);
             lotnisko.zarejestrujWypadek(lot);
-            powiadomAlertem("WYPADEK PRZY STARCIE! Lot " + lot.getNumerLotu() + " rozbity (" + aktywneZdarzenie.getNazwa() + ").");
+            pas.zablokujFOD();
+            powiadomAlertem("WYPADEK PRZY STARCIE! Lot " + lot.getNumerLotu() + " rozbity ("
+                    + aktywneZdarzenie.getNazwa() + "). Pas zablokowany!");
             aktywneZdarzenie = null;
-            powiadomObserwatorow();
+            zdarzenieWymagaDecyzji = false;
+            ryzykoZaakceptowane = false;
             return false;
         }
 
+        kolejkaZgod.remove(lot);
         pas.zajmij(lot);
         lot.zmienStatus(StatusLotu.START);
-        aktywneZdarzenie = null;
-        powiadomObserwatorow();
+        if (wymusPrzyRyzyku) {
+            zdarzenieWymagaDecyzji = false;
+        }
         return true;
+    }
+
+    private boolean czyDoszloDoWypadku(ZdarzenieLosowe zdarzenie) {
+        if (zdarzenie == null) {
+            return false;
+        }
+        if (zdarzenie.getSzansaWypadkuPrzyRyzyku() > 0.0) {
+            return generatorZdarzen.losujSzanseWypadku(zdarzenie);
+        }
+        // Jeśli ATC zignoruje twardą blokadę (np. FOD / obiekt na pasie), ryzyko kolizji wynosi 40%
+        if (zdarzenie.getZagrozenie() == TypZagrozenia.BLOKADA_PASA) {
+            return randomRyzyka.nextDouble() < 0.40;
+        }
+        return false;
     }
 
     public boolean przekierujLot(String numerLotu) {
@@ -214,20 +358,26 @@ public class SilnikSymulacji {
             powiadomAlertem("Nie znaleziono lotu o numerze: " + numerLotu);
             return false;
         }
+        kolejkaZgod.remove(lot);
         PasStartowy pas = lotnisko.getPasStartowy();
         if (pas.getZajmujacyLot() == lot) {
             pas.zwolnij();
         }
         lotnisko.przekieruj(lot);
         powiadomAlertem("Lot " + lot.getNumerLotu() + " został przekierowany na inne lotnisko.");
+        przetworzKolejkeZgod(false);
         powiadomObserwatorow();
         return true;
     }
 
     public void zglosFOD() {
         PasStartowy pas = lotnisko.getPasStartowy();
+        zdarzenieWymagaDecyzji = false;
+        ryzykoZaakceptowane = false;
+
         if (pas.getStatus() == StatusPasa.ZABLOKOWANY_FOD) {
             powiadomAlertem("INCYDENT FOD! Pas " + pas.getOznaczenie() + " jest już zablokowany.");
+            powiadomObserwatorow();
             return;
         }
 
@@ -260,8 +410,15 @@ public class SilnikSymulacji {
 
         pas.odblokuj();
         aktywneZdarzenie = null;
+        zdarzenieWymagaDecyzji = false;
+        ryzykoZaakceptowane = false;
         powiadomAlertem("FOD usunięty: Pas " + pas.getOznaczenie() + " jest ponownie wolny.");
+        przetworzKolejkeZgod(false);
         powiadomObserwatorow();
+    }
+
+    public LotniskoEPKK getLotnisko() {
+        return lotnisko;
     }
 
     public ZegarSymulacji getZegar() {
