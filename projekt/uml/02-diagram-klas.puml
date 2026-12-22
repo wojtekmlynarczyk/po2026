@@ -1,5 +1,5 @@
 @startuml
-title Diagram klas (MVP v1) — Symulator Lotniska Kraków-Balice (EPKK)
+title Diagram klas (v2) — Symulator Dyspozytorni Lotniczej EPKK
 
 top to bottom direction
 skinparam classAttributeIconSize 0
@@ -8,6 +8,33 @@ skinparam roundcorner 6
 skinparam nodesep 45
 skinparam ranksep 45
 hide empty members
+
+enum KategoriaSamolotu #FFF59D {
+    MALY
+    SREDNI
+    DUZY
+}
+
+class ProfilSpalania #FFF59D {
+    - kategoria : KategoriaSamolotu
+    - spalanieHoldingKgNaKrok : double
+    - spalanieGoAroundKg : double
+    - spalanieDivertKg : double
+    + getKategoria() : KategoriaSamolotu
+    + getSpalanieHoldingKgNaKrok() : double
+    + getSpalanieGoAroundKg() : double
+    + getSpalanieDivertKg() : double
+}
+
+class KatalogModeli #FFF59D {
+    + pobierzProfilDlaModelu(model : String) : ProfilSpalania
+}
+
+class ZegarSymulacji #C8E6C9 {
+    - aktualnyCzas : LocalTime
+    + przesun(minuty : int) : void
+    + getAktualnyCzas() : LocalTime
+}
 
 interface ObserwatorSymulacji <<Observer>> #BBDEFB {
     + aktualizuj(lotnisko : LotniskoEPKK) : void
@@ -22,110 +49,105 @@ class WidokKonsolowy #BBDEFB {
 
 class SilnikSymulacji <<Subject>> #C8E6C9 {
     - lotnisko : LotniskoEPKK
+    - zegar : ZegarSymulacji
     - zrodlo : ZrodloDanych
+    - generatorZdarzen : GeneratorZdarzen
     - obserwatorzy : List<ObserwatorSymulacji>
-    + wykonajKrok() : void
+    + wykonajKrok(minuty : int) : void
     + wydajZgodeNaLadowanie(numerLotu : String) : boolean
+    + przekierujLot(numerLotu : String) : boolean
     + zglosFOD() : void
     + usunFOD() : void
     + dodajObserwatora(obs : ObserwatorSymulacji) : void
-    - powiadomObserwatorow() : void
-    - powiadomAlertem(komunikat : String) : void
 }
 
 interface ZrodloDanych <<Strategy>> #FFCC80 {
-    + pobierzNoweLoty() : List<Lot>
+    + pobierzLotyDoCzasu(czas : LocalTime) : List<Lot>
 }
 
 class StrategiaLokalna #FFCC80 {
-    - {static} LINIE : String[]
-    - {static} MODELE : String[]
-    - random : Random
-    + pobierzNoweLoty() : List<Lot>
+    + pobierzLotyDoCzasu(czas : LocalTime) : List<Lot>
+}
+
+class StrategiaCSV #FFCC80 {
+    - sciezkaPliku : String
+    + pobierzLotyDoCzasu(czas : LocalTime) : List<Lot>
+}
+
+class GeneratorZdarzen #C8E6C9 {
+    - prawdopodobienstwoOgolne : double
+    + losujZdarzenie() : ScenariuszZdarzenia
+}
+
+enum ScenariuszZdarzenia #FFF59D {
+    BRAK
+    FOD_PAS
+    WTARGNIECE_PLYTA
+    MGŁA_WIDZIALNOSC
+    OPOZNIENIE_RUCHU
 }
 
 class LotniskoEPKK #FFF59D {
     - pasStartowy : PasStartowy
     - aktywneLoty : List<Lot>
     - zakonczoneLoty : List<Lot>
+    - przekierowaneLoty : List<Lot>
     + dodajLot(lot : Lot) : void
     + archiwizujLot(lot : Lot) : void
+    + przekieruj(lot : Lot) : void
     + znajdzLot(numerLotu : String) : Lot
-    + getPasStartowy() : PasStartowy
     + getAktywneLoty() : List<Lot>
     + getZakonczoneLoty() : List<Lot>
-}
-
-class PasStartowy #FFF59D {
-    - oznaczenie : String
-    - status : StatusPasa
-    - zajmujacyLot : Lot
-    + czyDostepny() : boolean
-    + zajmij(lot : Lot) : boolean
-    + zwolnij() : void
-    + zablokujFOD() : void
-    + odblokuj() : void
-    + getOznaczenie() : String
-    + getStatus() : StatusPasa
-    + getZajmujacyLot() : Lot
-    + toString() : String
+    + getPrzekierowaneLoty() : List<Lot>
 }
 
 class Lot #FFF59D {
     - numerLotu : String
+    - planowanyCzas : LocalTime
+    - opoznienieMin : int
+    - paliwoKg : double
     - samolot : Samolot
     - status : StatusLotu
+    + aktualizujCzasIPaliwo(minuty : int, profil : ProfilSpalania) : void
+    + czyWymagaDivertu(profil : ProfilSpalania) : boolean
     + zmienStatus(status : StatusLotu) : void
-    + getNumerLotu() : String
-    + getSamolot() : Samolot
-    + getStatus() : StatusLotu
-    + toString() : String
 }
 
 class Samolot #FFF59D {
     - znakWywolawczy : String
     - model : String
-    + getZnakWywolawczy() : String
-    + getModel() : String
-    + toString() : String
-}
-
-enum StatusPasa #FFF59D {
-    WOLNY
-    ZAJETY
-    ZABLOKOWANY_FOD
+    - profil : ProfilSpalania
+    + getProfil() : ProfilSpalania
 }
 
 enum StatusLotu #FFF59D {
+    OCZEKUJACY
     ZBLIZANIE
     LADOWANIE
-    NA_ZIEMI
     ODEJSCIE_NA_DRUGI_KRAG
+    NA_ZIEMI
+    PRZEKIEROWANY
 }
 
-' Poziom 1 (góra): Obserwator <- Silnik -> Strategia
-SilnikSymulacji "1" o-left-> "0..*" ObserwatorSymulacji : obserwatorzy
-SilnikSymulacji "1" -right-> "1" ZrodloDanych : zrodlo
+SilnikSymulacji "1" *-- "1" ZegarSymulacji
+SilnikSymulacji "1" o-- "0..*" ObserwatorSymulacji
+SilnikSymulacji "1" --> "1" ZrodloDanych
+SilnikSymulacji "1" *-- "1" GeneratorZdarzen
+SilnikSymulacji "1" *-- "1" LotniskoEPKK
 
-' Poziom 2: implementacje wzorców po bokach, model w środku
-ObserwatorSymulacji <|.down. WidokKonsolowy
-ZrodloDanych <|.down. StrategiaLokalna
-SilnikSymulacji "1" *-down- "1" LotniskoEPKK : lotnisko
+ObserwatorSymulacji <|.. WidokKonsolowy
+ZrodloDanych <|.. StrategiaLokalna
+ZrodloDanych <|.. StrategiaCSV
 
-' Poziom 3: Pas i Lot obok siebie
-LotniskoEPKK "1" *-down- "1" PasStartowy : pasStartowy
-LotniskoEPKK "1" o-down- "0..*" Lot : aktywneLoty
-LotniskoEPKK "1" o-down- "0..*" Lot : zakonczoneLoty
-PasStartowy "1" -right-> "0..1" Lot : zajmujacyLot
+GeneratorZdarzen --> ScenariuszZdarzenia
+KatalogModeli --> ProfilSpalania
+ProfilSpalania --> KategoriaSamolotu
 
-' Poziom 4: Samolot i enumy na samym dole
-PasStartowy -down-> StatusPasa
-Lot "1" *-down- "1" Samolot : samolot
-Lot -down-> StatusLotu
-
-legend bottom left
-  **Kolory warstw:** niebieski = UI (Obserwator), zielony = Silnik, pomarańczowy = Źródło danych (Strategia), żółty = Model.
-  **Ikony typów:** **C** = klasa (class), **I** = interfejs (interface), **E** = typ wyliczeniowy (enum).
-end legend
+LotniskoEPKK "1" o-- "0..*" Lot : aktywneLoty
+LotniskoEPKK "1" o-- "0..*" Lot : zakonczoneLoty
+LotniskoEPKK "1" o-- "0..*" Lot : przekierowaneLoty
+Lot "1" *-- "1" Samolot
+Samolot --> ProfilSpalania
+Lot --> StatusLotu
 
 @enduml

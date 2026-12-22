@@ -1,0 +1,35 @@
+@startuml
+title Sekwencja — Krok zegara, paliwo i zdarzenia (EPKK)
+
+actor ATC
+participant Main
+participant SilnikSymulacji as Silnik
+participant ZegarSymulacji as Zegar
+participant ZrodloDanych as Zrodlo
+participant GeneratorZdarzen as Gen
+participant LotniskoEPKK as Lotnisko
+participant Lot
+participant ObserwatorSymulacji as Widok
+
+ATC -> Main : wybór kroku (+10 min / +1 h)
+Main -> Silnik : wykonajKrok(minuty)
+Silnik -> Zegar : przesun(minuty)
+Silnik -> Zrodlo : pobierzLotyDoCzasu(aktualnyCzas)
+Zrodlo --> Silnik : noweLoty
+Silnik -> Lotnisko : dodajLot(noweLoty)
+
+loop dla każdego aktywnego lotu
+    Silnik -> Lot : aktualizujCzasIPaliwo(minuty, profil)
+    alt paliwo <= rezerwa divertu
+        Silnik -> Widok : zglosAlert("Niskie paliwo / rozważ divert")
+    end
+end
+
+Silnik -> Gen : losujZdarzenie()
+Gen --> Silnik : scenariusz
+opt scenariusz != BRAK
+    Silnik -> Lotnisko : zastosujEfektZdarzenia(scenariusz)
+end
+
+Silnik -> Widok : aktualizuj(lotnisko)
+@enduml
