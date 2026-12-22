@@ -15,6 +15,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Random;
 
@@ -23,6 +24,7 @@ public class SilnikSymulacji {
     private final ZegarSymulacji zegar;
     private final ZrodloDanych zrodlo;
     private final GeneratorZdarzen generatorZdarzen;
+    private final SystemZadowolenia systemZadowolenia = new SystemZadowolenia();
     private final List<ObserwatorSymulacji> obserwatorzy = new ArrayList<>();
     private final List<Lot> kolejkaZgod = new ArrayList<>();
     private final Random randomRyzyka = new Random();
@@ -38,6 +40,7 @@ public class SilnikSymulacji {
 
     private int pozostaleTuryZjawiska = 0;
     private boolean oczekiwanieNaZjawisko = false;
+    private boolean dzienZakonczony = false;
 
     public SilnikSymulacji(LotniskoEPKK lotnisko, ZrodloDanych zrodlo) {
         this(lotnisko, zrodlo, new ZegarSymulacji(LocalTime.of(8, 0)), new GeneratorZdarzen(0.0));
@@ -72,7 +75,7 @@ public class SilnikSymulacji {
         zegar.przesun(minuty);
         PasStartowy pas = lotnisko.getPasStartowy();
 
-        // 1. Zakończenie bieżącej operacji na pasie
+        // 1. Zakończenie bieżącej operacji na pasie + aktualizacja zadowolenia
         Lot zajmujacy = pas.getZajmujacyLot();
         if (zajmujacy != null) {
             if (zajmujacy.getStatus() == StatusLotu.LADOWANIE) {
@@ -80,11 +83,21 @@ public class SilnikSymulacji {
                 pas.zwolnij();
                 lotnisko.archiwizujLot(zajmujacy);
                 kolejkaZgod.remove(zajmujacy);
+                double delta = systemZadowolenia.zarejestrujZakonczenieLotu(zajmujacy);
+                powiadomAlertem(String.format(Locale.ROOT,
+                        "Lot %s wylądował (+%dm) | Zadowolenie %+.0f%% -> %d%%.",
+                        zajmujacy.getNumerLotu(), zajmujacy.getOpoznienieMin(),
+                        delta, systemZadowolenia.getZadowolenieProcent()));
             } else if (zajmujacy.getStatus() == StatusLotu.START) {
                 zajmujacy.zmienStatus(StatusLotu.W_POWIETRZU);
                 pas.zwolnij();
                 lotnisko.archiwizujLot(zajmujacy);
                 kolejkaZgod.remove(zajmujacy);
+                double delta = systemZadowolenia.zarejestrujZakonczenieLotu(zajmujacy);
+                powiadomAlertem(String.format(Locale.ROOT,
+                        "Lot %s wystartował (+%dm) | Zadowolenie %+.0f%% -> %d%%.",
+                        zajmujacy.getNumerLotu(), zajmujacy.getOpoznienieMin(),
+                        delta, systemZadowolenia.getZadowolenieProcent()));
             }
         }
 
@@ -121,13 +134,13 @@ public class SilnikSymulacji {
             }
         }
 
-        // 5. Nowe loty
+        // 5. Nowe loty ze źródła danych
         List<Lot> noweLoty = zrodlo.pobierzLotyDoCzasu(zegar.getAktualnyCzas());
         for (Lot lot : noweLoty) {
             lotnisko.dodajLot(lot);
         }
 
-        // 6. Paliwo i opóźnienia — przy 0 kg samolot rozbija się i blokuje pas (bez automatycznego divertu)
+        // 6. Paliwo i opóźnienia — przy 0 kg samolot rozbija się i blokuje pas
         List<Lot> rozbiteZBrakuPaliwa = new ArrayList<>();
         for (Lot lot : lotnisko.getAktywneLoty()) {
             lot.aktualizujCzasIPaliwo(minuty, zegar.getAktualnyCzas(), lot.getSamolot().getProfil());
@@ -141,7 +154,10 @@ public class SilnikSymulacji {
         for (Lot lot : rozbiteZBrakuPaliwa) {
             kolejkaZgod.remove(lot);
             lotnisko.zarejestrujWypadek(lot);
-            powiadomAlertem("KATASTROFA / BRAK PALIWA! Lot " + lot.getNumerLotu() + " rozbił się (0 kg paliwa).");
+            double delta = systemZadowolenia.zarejestrujWypadek(lot);
+            powiadomAlertem(String.format(Locale.ROOT,
+                    "KATASTROFA / BRAK PALIWA! Lot %s rozbił się (0 kg) | Zadowolenie %+.0f%% -> %d%%.",
+                    lot.getNumerLotu(), delta, systemZadowolenia.getZadowolenieProcent()));
             if (pas.getZajmujacyLot() == null) {
                 aktywneZdarzenie = null;
                 zdarzenieWymagaDecyzji = false;
@@ -155,8 +171,11 @@ public class SilnikSymulacji {
             }
         }
 
-        // 7. Losowanie nowego zdarzenia (tylko gdy brak otwartej decyzji, zjawiska i blokady)
-        if (!zdarzenieWymagaDecyzji && !oczekiwanieNaZjawisko && pas.czyDostepny()) {
+        // 7. Losowanie nowego zdarzenia (tylko gdy są jeszcze loty w rozkładzie lub na radarze)
+        boolean zostalRuch = !zrodlo.czyWyczerpane()
+                || !lotnisko.getAktywneLoty().isEmpty()
+                || !lotnisko.getKolejkaOdlotow().isEmpty();
+        if (zostalRuch && !zdarzenieWymagaDecyzji && !oczekiwanieNaZjawisko && pas.czyDostepny()) {
             ZdarzenieLosowe wylosowane = generatorZdarzen.losujZdarzenie();
             if (wylosowane != null) {
                 aktywneZdarzenie = wylosowane;
@@ -178,7 +197,37 @@ public class SilnikSymulacji {
         // 8. Kolejka zgód FIFO
         przetworzKolejkeZgod(false);
 
+        // 9. Sprawdzenie końca dnia operacyjnego (wyczerpany CSV + puste lotnisko + wolny pas)
+        sprawdzKoniecDnia();
+
         powiadomObserwatorow();
+    }
+
+    private void sprawdzKoniecDnia() {
+        if (dzienZakonczony) {
+            return;
+        }
+        PasStartowy pas = lotnisko.getPasStartowy();
+        boolean zrodloPuste = zrodlo.czyWyczerpane();
+        boolean brakLotow = lotnisko.getAktywneLoty().isEmpty()
+                && lotnisko.getKolejkaOdlotow().isEmpty()
+                && pas.getZajmujacyLot() == null;
+        boolean bylyJakiesLoty = !lotnisko.getZakonczoneLoty().isEmpty()
+                || !lotnisko.getPrzekierowaneLoty().isEmpty()
+                || !lotnisko.getZdarzeniaAwaryjne().isEmpty();
+
+        if (zrodloPuste && brakLotow && bylyJakiesLoty && !czyWymagaDecyzjiZdarzenia() && pas.czyDostepny()) {
+            dzienZakonczony = true;
+            aktywneZdarzenie = null;
+            zdarzenieWymagaDecyzji = false;
+            ryzykoZaakceptowane = false;
+            oczekiwanieNaZjawisko = false;
+            pozostaleTuryZjawiska = 0;
+            powiadomAlertem("KONIEC DNIA OPERACYJNEGO EPKK (" + zegar + ")! "
+                    + "Zadowolenie pasażerów: " + systemZadowolenia.getZadowolenieProcent()
+                    + "% — Ocena: " + systemZadowolenia.getOcenaKoncowa()
+                    + " (" + systemZadowolenia.getOpisOceny() + ").");
+        }
     }
 
     public void decyzjaZamknijPasDlaZdarzenia() {
@@ -248,7 +297,10 @@ public class SilnikSymulacji {
         if (zajmujacy != null) {
             if (zajmujacy.getKierunek() == RodzajOperacji.PRZYLOT) {
                 zajmujacy.zmienStatus(StatusLotu.ODEJSCIE_NA_DRUGI_KRAG);
-                powiadomAlertem("Pas zamknięty — lot " + zajmujacy.getNumerLotu() + " odesłany na drugi krąg.");
+                double delta = systemZadowolenia.zarejestrujDrugiKrag(zajmujacy);
+                powiadomAlertem(String.format(Locale.ROOT,
+                        "Pas zamknięty — lot %s odesłany na drugi krąg (Zadowolenie %+.0f%% -> %d%%).",
+                        zajmujacy.getNumerLotu(), delta, systemZadowolenia.getZadowolenieProcent()));
             } else {
                 zajmujacy.zmienStatus(StatusLotu.KOLOWANIE_DO_STARTU);
                 powiadomAlertem("Pas zamknięty — start " + zajmujacy.getNumerLotu() + " wstrzymany.");
@@ -332,6 +384,14 @@ public class SilnikSymulacji {
         return aktywneZdarzenie != null && aktywneZdarzenie.isWymagaSluzb();
     }
 
+    public boolean isDzienZakonczony() {
+        return dzienZakonczony;
+    }
+
+    public SystemZadowolenia getSystemZadowolenia() {
+        return systemZadowolenia;
+    }
+
     public int getPozostaleTuryZjawiska() {
         return pozostaleTuryZjawiska;
     }
@@ -353,7 +413,8 @@ public class SilnikSymulacji {
     }
 
     private void przetworzKolejkeZgod(boolean powiadom) {
-        if (czyWymagaDecyzjiZdarzenia() || (oczekiwanieNaZjawisko && !ryzykoZaakceptowane)) {            return;
+        if (czyWymagaDecyzjiZdarzenia() || (oczekiwanieNaZjawisko && !ryzykoZaakceptowane)) {
+            return;
         }
         PasStartowy pas = lotnisko.getPasStartowy();
         while (pas.czyDostepny() && !kolejkaZgod.isEmpty()) {
@@ -413,6 +474,10 @@ public class SilnikSymulacji {
         if (aktywneZdarzenie != null && wymusPrzyRyzyku && czyDoszloDoWypadku(aktywneZdarzenie)) {
             kolejkaZgod.remove(lot);
             lotnisko.zarejestrujWypadek(lot);
+            double delta = systemZadowolenia.zarejestrujWypadek(lot);
+            powiadomAlertem(String.format(Locale.ROOT,
+                    "WYPADEK PRZY LĄDOWANIU! Lot %s rozbity | Zadowolenie %+.0f%% -> %d%%.",
+                    lot.getNumerLotu(), delta, systemZadowolenia.getZadowolenieProcent()));
             aktywneZdarzenie = null;
             zdarzenieWymagaDecyzji = false;
             ryzykoZaakceptowane = false;
@@ -466,6 +531,10 @@ public class SilnikSymulacji {
         if (aktywneZdarzenie != null && wymusPrzyRyzyku && czyDoszloDoWypadku(aktywneZdarzenie)) {
             kolejkaZgod.remove(lot);
             lotnisko.zarejestrujWypadek(lot);
+            double delta = systemZadowolenia.zarejestrujWypadek(lot);
+            powiadomAlertem(String.format(Locale.ROOT,
+                    "WYPADEK PRZY STARCIE! Lot %s rozbity | Zadowolenie %+.0f%% -> %d%%.",
+                    lot.getNumerLotu(), delta, systemZadowolenia.getZadowolenieProcent()));
             aktywneZdarzenie = null;
             zdarzenieWymagaDecyzji = false;
             ryzykoZaakceptowane = false;
@@ -509,8 +578,12 @@ public class SilnikSymulacji {
             pas.zwolnij();
         }
         lotnisko.przekieruj(lot);
-        powiadomAlertem("Lot " + lot.getNumerLotu() + " przekierowany (divert).");
+        double delta = systemZadowolenia.zarejestrujDivert(lot);
+        powiadomAlertem(String.format(Locale.ROOT,
+                "Lot %s przekierowany (divert) | Zadowolenie %+.0f%% -> %d%%.",
+                lot.getNumerLotu(), delta, systemZadowolenia.getZadowolenieProcent()));
         przetworzKolejkeZgod(false);
+        sprawdzKoniecDnia();
         powiadomObserwatorow();
         return true;
     }
@@ -535,6 +608,7 @@ public class SilnikSymulacji {
             return;
         }
         zakonczPraceEkipy();
+        sprawdzKoniecDnia();
         powiadomObserwatorow();
     }
 

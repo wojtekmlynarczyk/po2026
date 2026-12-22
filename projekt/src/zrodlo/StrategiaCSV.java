@@ -86,4 +86,7 @@ public class StrategiaCSV implements ZrodloDanych {
             double paliwoKg
     ) {
     }
+    @Override
+    public boolean czyWyczerpane() {
+        return oczekujace.isEmpty();    }
 }

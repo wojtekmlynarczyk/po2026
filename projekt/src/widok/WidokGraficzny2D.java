@@ -11,11 +11,13 @@ import model.StatusPasa;
 import model.TypZagrozenia;
 import model.ZdarzenieLosowe;
 import silnik.SilnikSymulacji;
+import silnik.SystemZadowolenia;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
@@ -46,6 +48,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridLayout;
 import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -98,6 +101,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
     private double akumulatorTuryMs = 0.0;
     private boolean autoSymulacjaAktywna = true;
     private boolean zapauzowanoPrzezWybor = false;
+    private boolean pokazanoRaportKoncaDnia = false;
     private int indeksPredkosci = 1;
 
     private String wybranyNumerLotu = null;
@@ -108,6 +112,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
     private JLabel labelOdliczanieTury;
     private JProgressBar pasekPostepuTury;
     private JLabel labelStatusPasa;
+    private JLabel labelZadowolenie;
     private JLabel labelStatystyki;
     private JButton btnPredkoscMinus;
     private JButton btnPredkoscPlus;
@@ -120,6 +125,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
     private JLabel labelOpisZdarzenia;
     private JButton btnAkcjaGlownaZdarzenia;
     private JButton btnRyzykujZdarzenie;
+    private JButton btnPodsumowanieDnia;
 
     private PanelMapy2D panelMapy;
     private JLabel labelWybranyLot;
@@ -148,8 +154,8 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         this.silnik = silnik;
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1440, 860);
-        setMinimumSize(new Dimension(1160, 700));
+        setSize(1460, 860);
+        setMinimumSize(new Dimension(1180, 700));
         setLocationRelativeTo(null);
         getContentPane().setBackground(BG_MAIN);
         getContentPane().setLayout(new BorderLayout(0, 0));
@@ -180,7 +186,8 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
 
         boolean czekaNaDecyzje = silnik.czyWymagaDecyzjiZdarzenia();
         int interwalMs = INTERWALY_MS[indeksPredkosci];
-        boolean symulacjaBiegnie = autoSymulacjaAktywna && interwalMs > 0 && !czekaNaDecyzje;
+        boolean symulacjaBiegnie = autoSymulacjaAktywna && interwalMs > 0
+                && !czekaNaDecyzje && !silnik.isDzienZakonczony();
 
         if (symulacjaBiegnie) {
             czasAnimacjiSek += dtSek;
@@ -206,7 +213,11 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         String tekst;
         int wartoscPaska;
 
-        if (czekaNaDecyzje) {
+        if (silnik.isDzienZakonczony()) {
+            tekst = "KONIEC";
+            wartoscPaska = 100;
+            pasekPostepuTury.setForeground(ACCENT_GREEN);
+        } else if (czekaNaDecyzje) {
             tekst = "DECYZJA!";
             wartoscPaska = 100;
             pasekPostepuTury.setForeground(ACCENT_RED);
@@ -275,22 +286,22 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         bar.setMinimumSize(new Dimension(100, 50));
         bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
 
-        JPanel lewa = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel lewa = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
         lewa.setOpaque(false);
 
         JLabel tytul = new JLabel("EPKK ATC");
-        tytul.setFont(new Font("SansSerif", Font.BOLD, 16));
+        tytul.setFont(new Font("SansSerif", Font.BOLD, 15));
         tytul.setForeground(ACCENT_CYAN);
         lewa.add(tytul);
 
         labelZegar = new JLabel("08:00");
-        labelZegar.setFont(new Font("Monospaced", Font.BOLD, 18));
+        labelZegar.setFont(new Font("Monospaced", Font.BOLD, 17));
         labelZegar.setForeground(TEXT_PRIMARY);
         labelZegar.setOpaque(true);
         labelZegar.setBackground(BG_MAIN);
         labelZegar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER_COLOR, 1),
-                new EmptyBorder(3, 9, 3, 9)
+                new EmptyBorder(3, 8, 3, 8)
         ));
         lewa.add(labelZegar);
 
@@ -304,8 +315,8 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         labelOdliczanieTury.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         pasekPostepuTury = new JProgressBar(0, 100);
-        pasekPostepuTury.setPreferredSize(new Dimension(68, 6));
-        pasekPostepuTury.setMaximumSize(new Dimension(68, 6));
+        pasekPostepuTury.setPreferredSize(new Dimension(64, 6));
+        pasekPostepuTury.setMaximumSize(new Dimension(64, 6));
         pasekPostepuTury.setBackground(BG_MAIN);
         pasekPostepuTury.setForeground(ACCENT_CYAN);
         pasekPostepuTury.setBorder(BorderFactory.createLineBorder(BORDER_COLOR, 1));
@@ -318,10 +329,18 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         lewa.add(boxTura);
 
         labelStatusPasa = new JLabel("PAS 07/25: WOLNY");
-        labelStatusPasa.setFont(new Font("SansSerif", Font.BOLD, 12));
+        labelStatusPasa.setFont(new Font("SansSerif", Font.BOLD, 11));
         labelStatusPasa.setOpaque(true);
-        labelStatusPasa.setBorder(new EmptyBorder(5, 9, 5, 9));
+        labelStatusPasa.setBorder(new EmptyBorder(5, 8, 5, 8));
         lewa.add(labelStatusPasa);
+
+        labelZadowolenie = new JLabel("PAX: 80%");
+        labelZadowolenie.setFont(new Font("Monospaced", Font.BOLD, 11));
+        labelZadowolenie.setOpaque(true);
+        labelZadowolenie.setBackground(new Color(20, 83, 45));
+        labelZadowolenie.setForeground(new Color(187, 247, 208));
+        labelZadowolenie.setBorder(new EmptyBorder(5, 8, 5, 8));
+        lewa.add(labelZadowolenie);
 
         labelStatystyki = new JLabel("OK:0 | DIV:0 | AWR:0 | KOL:0");
         labelStatystyki.setFont(new Font("Monospaced", Font.PLAIN, 11));
@@ -332,28 +351,28 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         prawa.setOpaque(false);
 
         btnPredkoscMinus = stworzPrzycisk("-", BG_CARD, TEXT_PRIMARY);
-        btnPredkoscMinus.setPreferredSize(new Dimension(32, 30));
+        btnPredkoscMinus.setPreferredSize(new Dimension(30, 30));
         btnPredkoscMinus.addActionListener(e -> zmienPredkosc(-1));
         prawa.add(btnPredkoscMinus);
 
         labelPredkosc = new JLabel(NAZWY_PREDKOSCI[indeksPredkosci], SwingConstants.CENTER);
-        labelPredkosc.setPreferredSize(new Dimension(78, 30));
+        labelPredkosc.setPreferredSize(new Dimension(74, 30));
         labelPredkosc.setFont(new Font("Monospaced", Font.BOLD, 11));
         labelPredkosc.setForeground(TEXT_PRIMARY);
         prawa.add(labelPredkosc);
 
         btnPredkoscPlus = stworzPrzycisk("+", BG_CARD, TEXT_PRIMARY);
-        btnPredkoscPlus.setPreferredSize(new Dimension(32, 30));
+        btnPredkoscPlus.setPreferredSize(new Dimension(30, 30));
         btnPredkoscPlus.addActionListener(e -> zmienPredkosc(1));
         prawa.add(btnPredkoscPlus);
 
         btnPauzaWznow = stworzPrzycisk("Pauza", new Color(3, 105, 161), Color.WHITE);
-        btnPauzaWznow.setPreferredSize(new Dimension(112, 30));
+        btnPauzaWznow.setPreferredSize(new Dimension(102, 30));
         btnPauzaWznow.addActionListener(e -> {
             zapauzowanoPrzezWybor = false;
             if (autoSymulacjaAktywna) {
                 autoSymulacjaAktywna = false;
-            } else if (!silnik.czyWymagaDecyzjiZdarzenia()) {
+            } else if (!silnik.czyWymagaDecyzjiZdarzenia() && !silnik.isDzienZakonczony()) {
                 if (indeksPredkosci == 0) {
                     indeksPredkosci = 1;
                 }
@@ -409,8 +428,13 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         });
         btnRyzykujZdarzenie.setVisible(false);
 
+        btnPodsumowanieDnia = stworzPrzycisk("Podsumowanie dnia", new Color(21, 128, 61), Color.WHITE);
+        btnPodsumowanieDnia.addActionListener(e -> pokazOknoKoncaDnia());
+        btnPodsumowanieDnia.setVisible(false);
+
         akcje.add(btnAkcjaGlownaZdarzenia);
         akcje.add(btnRyzykujZdarzenie);
+        akcje.add(btnPodsumowanieDnia);
 
         panelZdarzenia.add(labelOpisZdarzenia, BorderLayout.CENTER);
         panelZdarzenia.add(akcje, BorderLayout.EAST);
@@ -588,7 +612,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
 
     private void wznowPoDecyzji() {
         zapauzowanoPrzezWybor = false;
-        if (indeksPredkosci > 0) {
+        if (indeksPredkosci > 0 && !silnik.isDzienZakonczony()) {
             autoSymulacjaAktywna = true;
             akumulatorTuryMs = 0.0;
         }
@@ -604,7 +628,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         } else {
             int nowyInterwal = INTERWALY_MS[indeksPredkosci];
             akumulatorTuryMs = Math.min(akumulatorTuryMs, nowyInterwal * 0.99);
-            if (!silnik.czyWymagaDecyzjiZdarzenia()) {
+            if (!silnik.czyWymagaDecyzjiZdarzenia() && !silnik.isDzienZakonczony()) {
                 autoSymulacjaAktywna = true;
             }
         }
@@ -613,10 +637,13 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
 
     private void odswiezPrzyciskiTempa() {
         labelPredkosc.setText(NAZWY_PREDKOSCI[indeksPredkosci]);
-        btnPredkoscMinus.setEnabled(indeksPredkosci > 0);
-        btnPredkoscPlus.setEnabled(indeksPredkosci < NAZWY_PREDKOSCI.length - 1);
+        btnPredkoscMinus.setEnabled(indeksPredkosci > 0 && !silnik.isDzienZakonczony());
+        btnPredkoscPlus.setEnabled(indeksPredkosci < NAZWY_PREDKOSCI.length - 1 && !silnik.isDzienZakonczony());
 
-        if (silnik.czyWymagaDecyzjiZdarzenia()) {
+        if (silnik.isDzienZakonczony()) {
+            btnPauzaWznow.setText("Koniec dnia");
+            btnPauzaWznow.setEnabled(false);
+        } else if (silnik.czyWymagaDecyzjiZdarzenia()) {
             btnPauzaWznow.setText("Decyzja!");
             btnPauzaWznow.setEnabled(false);
         } else {
@@ -636,7 +663,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
             }
         } else if (zapauzowanoPrzezWybor) {
             zapauzowanoPrzezWybor = false;
-            if (!silnik.czyWymagaDecyzjiZdarzenia() && indeksPredkosci > 0) {
+            if (!silnik.czyWymagaDecyzjiZdarzenia() && !silnik.isDzienZakonczony() && indeksPredkosci > 0) {
                 autoSymulacjaAktywna = true;
             }
             odswiezPrzyciskiTempa();
@@ -744,7 +771,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
             wybranyNumerLotu = null;
             if (zapauzowanoPrzezWybor) {
                 zapauzowanoPrzezWybor = false;
-                if (!silnik.czyWymagaDecyzjiZdarzenia() && indeksPredkosci > 0) {
+                if (!silnik.czyWymagaDecyzjiZdarzenia() && !silnik.isDzienZakonczony() && indeksPredkosci > 0) {
                     autoSymulacjaAktywna = true;
                 }
             }
@@ -780,7 +807,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         btnWyslijEkipe.setText(silnik.isEkipaWTrakcie()
                 ? "Służby (" + silnik.getPozostaleTuryBlokady() + "t)"
                 : (zablokowany ? "Wyślij (" + Math.max(1, silnik.getPozostaleTuryBlokady()) + "t)" : "Służby"));
-        btnZglosFod.setEnabled(!zablokowany);
+        btnZglosFod.setEnabled(!zablokowany && !silnik.isDzienZakonczony());
 
         int liczAktywne = lotnisko.getAktywneLoty().size() + lotnisko.getKolejkaOdlotow().size();
         int liczHistoria = lotnisko.getZakonczoneLoty().size()
@@ -794,11 +821,48 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                 lotnisko.getZdarzeniaAwaryjne().size(),
                 silnik.getKolejkaZgod().size()
         ));
+
+        SystemZadowolenia sz = silnik.getSystemZadowolenia();
+        int pct = sz.getZadowolenieProcent();
+        String znakDelta = sz.getOstatniaZmiana() != 0.0
+                ? String.format(Locale.ROOT, " (%+.0f%%)", sz.getOstatniaZmiana())
+                : "";
+        labelZadowolenie.setText("PAX: " + pct + "%" + znakDelta);
+        if (pct >= 75) {
+            labelZadowolenie.setBackground(new Color(20, 83, 45));
+            labelZadowolenie.setForeground(new Color(187, 247, 208));
+        } else if (pct >= 50) {
+            labelZadowolenie.setBackground(new Color(120, 53, 15));
+            labelZadowolenie.setForeground(new Color(254, 243, 199));
+        } else {
+            labelZadowolenie.setBackground(new Color(127, 29, 29));
+            labelZadowolenie.setForeground(new Color(254, 202, 202));
+        }
+
         btnTabAktywne.setText("Aktywne (" + liczAktywne + ")");
         btnTabHistoria.setText("Archiwum (" + liczHistoria + ")");
 
         ZdarzenieLosowe zdarzenie = silnik.getAktywneZdarzenie();
-        if (silnik.czyWymagaDecyzjiZdarzenia() && zdarzenie != null) {
+        if (silnik.isDzienZakonczony()) {
+            autoSymulacjaAktywna = false;
+            zapauzowanoPrzezWybor = false;
+            panelZdarzenia.setBackground(new Color(20, 83, 45));
+            panelZdarzenia.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(1, 0, 0, 0, ACCENT_GREEN),
+                    new EmptyBorder(5, 14, 5, 14)
+            ));
+            labelOpisZdarzenia.setForeground(new Color(220, 252, 231));
+            labelOpisZdarzenia.setText("✓ KONIEC DNIA OPERACYJNEGO EPKK (" + silnik.getZegar()
+                    + ") — Zadowolenie pasażerów: " + pct + "% | Ocena: " + sz.getOcenaKoncowa());
+            btnAkcjaGlownaZdarzenia.setVisible(false);
+            btnRyzykujZdarzenie.setVisible(false);
+            btnPodsumowanieDnia.setVisible(true);
+
+            if (!pokazanoRaportKoncaDnia) {
+                pokazanoRaportKoncaDnia = true;
+                SwingUtilities.invokeLater(this::pokazOknoKoncaDnia);
+            }
+        } else if (silnik.czyWymagaDecyzjiZdarzenia() && zdarzenie != null) {
             autoSymulacjaAktywna = false;
             zapauzowanoPrzezWybor = false;
             akumulatorTuryMs = 0.0;
@@ -817,6 +881,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
             btnAkcjaGlownaZdarzenia.setBackground(wymagaSluzb ? new Color(220, 38, 38) : new Color(3, 105, 161));
             btnAkcjaGlownaZdarzenia.setVisible(true);
             btnRyzykujZdarzenie.setVisible(true);
+            btnPodsumowanieDnia.setVisible(false);
         } else if (silnik.czyRyzykoZaakceptowane() && zdarzenie != null) {
             panelZdarzenia.setBackground(new Color(120, 53, 15));
             panelZdarzenia.setBorder(BorderFactory.createCompoundBorder(
@@ -828,6 +893,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                     + (silnik.getPozostaleTuryZjawiska() > 0 ? " (pozostało " + silnik.getPozostaleTuryZjawiska() + " tur)" : ""));
             btnAkcjaGlownaZdarzenia.setVisible(false);
             btnRyzykujZdarzenie.setVisible(false);
+            btnPodsumowanieDnia.setVisible(false);
         } else if (zablokowany) {
             String ekipa = silnik.getNazwaAktywnejEkipy() != null ? silnik.getNazwaAktywnejEkipy() : "Służby pasa";
             panelZdarzenia.setBackground(new Color(88, 28, 28));
@@ -840,6 +906,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                     + (silnik.isEkipaWTrakcie() ? " (w toku)." : " (kliknij „Wyślij” na górze)."));
             btnAkcjaGlownaZdarzenia.setVisible(false);
             btnRyzykujZdarzenie.setVisible(false);
+            btnPodsumowanieDnia.setVisible(false);
         } else if (silnik.getPozostaleTuryZjawiska() > 0 && zdarzenie != null) {
             panelZdarzenia.setBackground(new Color(30, 58, 95));
             panelZdarzenia.setBorder(BorderFactory.createCompoundBorder(
@@ -851,6 +918,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                     + silnik.getPozostaleTuryZjawiska() + " tur.");
             btnAkcjaGlownaZdarzenia.setVisible(false);
             btnRyzykujZdarzenie.setVisible(false);
+            btnPodsumowanieDnia.setVisible(false);
         } else {
             panelZdarzenia.setBackground(new Color(14, 24, 39));
             panelZdarzenia.setBorder(BorderFactory.createCompoundBorder(
@@ -861,6 +929,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
             labelOpisZdarzenia.setText("✓ Operacje normalne — brak aktywnych zagrożeń na pasie 07/25");
             btnAkcjaGlownaZdarzenia.setVisible(false);
             btnRyzykujZdarzenie.setVisible(false);
+            btnPodsumowanieDnia.setVisible(false);
         }
         panelZdarzenia.revalidate();
         panelZdarzenia.repaint();
@@ -869,6 +938,155 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
         przebudujListeAktywnych(lotnisko);
         przebudujListeHistorii(lotnisko);
         odswiezPasekSzybkichAkcji();
+    }
+
+    private void pokazOknoKoncaDnia() {
+        SystemZadowolenia sz = silnik.getSystemZadowolenia();
+        int pct = sz.getZadowolenieProcent();
+        String ocena = sz.getOcenaKoncowa();
+
+        Color kolorOceny = switch (ocena) {
+            case "S", "A" -> ACCENT_GREEN;
+            case "B", "C" -> ACCENT_AMBER;
+            default -> ACCENT_RED;
+        };
+
+        JDialog dialog = new JDialog(this, "Koniec dnia — Podsumowanie zmiany EPKK", true);
+        dialog.setSize(560, 560);
+        dialog.setLocationRelativeTo(this);
+        dialog.setResizable(false);
+
+        JPanel root = new JPanel(new BorderLayout(0, 12));
+        root.setBackground(BG_MAIN);
+        root.setBorder(new EmptyBorder(18, 20, 16, 20));
+
+        JPanel gora = new JPanel(new BorderLayout(12, 6));
+        gora.setBackground(BG_PANEL);
+        gora.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(kolorOceny, 2),
+                new EmptyBorder(14, 16, 14, 16)
+        ));
+
+        JPanel tekstGora = new JPanel();
+        tekstGora.setLayout(new BoxLayout(tekstGora, BoxLayout.Y_AXIS));
+        tekstGora.setOpaque(false);
+
+        JLabel tytul = new JLabel("KONIEC DNIA OPERACYJNEGO (" + silnik.getZegar() + ")");
+        tytul.setFont(new Font("SansSerif", Font.BOLD, 16));
+        tytul.setForeground(ACCENT_CYAN);
+
+        JLabel podtytul = new JLabel(sz.getOpisOceny());
+        podtytul.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        podtytul.setForeground(TEXT_PRIMARY);
+
+        JProgressBar pasekPax = new JProgressBar(0, 100);
+        pasekPax.setValue(pct);
+        pasekPax.setStringPainted(true);
+        pasekPax.setString("Zadowolenie pasażerów: " + pct + "%");
+        pasekPax.setFont(new Font("Monospaced", Font.BOLD, 12));
+        pasekPax.setBackground(BG_MAIN);
+        pasekPax.setForeground(kolorOceny);
+        pasekPax.setPreferredSize(new Dimension(280, 22));
+        pasekPax.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        tekstGora.add(tytul);
+        tekstGora.add(Box.createVerticalStrut(4));
+        tekstGora.add(podtytul);
+        tekstGora.add(Box.createVerticalStrut(10));
+        tekstGora.add(pasekPax);
+
+        JLabel badgeOcena = new JLabel(ocena, SwingConstants.CENTER);
+        badgeOcena.setPreferredSize(new Dimension(72, 72));
+        badgeOcena.setFont(new Font("Monospaced", Font.BOLD, 38));
+        badgeOcena.setForeground(kolorOceny);
+        badgeOcena.setOpaque(true);
+        badgeOcena.setBackground(BG_MAIN);
+        badgeOcena.setBorder(BorderFactory.createLineBorder(kolorOceny, 2));
+
+        gora.add(tekstGora, BorderLayout.CENTER);
+        gora.add(badgeOcena, BorderLayout.EAST);
+
+        JPanel staty = new JPanel(new GridLayout(4, 2, 10, 8));
+        staty.setOpaque(false);
+        staty.add(stworzKafelStatystyki("Lądowania / Starty",
+                sz.getLiczbaLadowan() + " / " + sz.getLiczbaStartow(), ACCENT_CYAN));
+        staty.add(stworzKafelStatystyki("Obsłużeni pasażerowie",
+                "~" + sz.getObsluzeniPasazerowie() + " os.", ACCENT_GREEN));
+        staty.add(stworzKafelStatystyki("Punktualne / Opóźnione",
+                sz.getLiczbaNaCzas() + " / " + sz.getLiczbaOpoznionych(), TEXT_PRIMARY));
+        staty.add(stworzKafelStatystyki("Średnie opóźnienie",
+                String.format(Locale.ROOT, "%.1f min", sz.getSrednieOpoznienieMin()), ACCENT_AMBER));
+        staty.add(stworzKafelStatystyki("Przekierowania (Divert)",
+                String.valueOf(sz.getLiczbaDivertow()),
+                sz.getLiczbaDivertow() > 0 ? ACCENT_AMBER : ACCENT_GREEN));
+        staty.add(stworzKafelStatystyki("Odejścia na 2. krąg",
+                String.valueOf(sz.getLiczbaDrugichKragow()), TEXT_PRIMARY));
+        staty.add(stworzKafelStatystyki("Wypadki / Katastrofy",
+                String.valueOf(sz.getLiczbaWypadkow()),
+                sz.getLiczbaWypadkow() > 0 ? ACCENT_RED : ACCENT_GREEN));
+        staty.add(stworzKafelStatystyki("Zadowolenie końcowe",
+                pct + "% (Ocena " + ocena + ")", kolorOceny));
+
+        JTextArea logZmian = new JTextArea();
+        logZmian.setEditable(false);
+        logZmian.setBackground(BG_PANEL);
+        logZmian.setForeground(new Color(203, 213, 225));
+        logZmian.setFont(new Font("Monospaced", Font.PLAIN, 11));
+        logZmian.setBorder(new EmptyBorder(6, 8, 6, 8));
+        for (String wpis : sz.getHistoriaZmian()) {
+            logZmian.append(" • " + wpis + "\n");
+        }
+        JScrollPane scrollLog = new JScrollPane(logZmian);
+        scrollLog.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR),
+                "Przebieg oceny pasażerów",
+                0, 0, new Font("SansSerif", Font.BOLD, 11), TEXT_MUTED
+        ));
+        scrollLog.setPreferredSize(new Dimension(500, 140));
+
+        JPanel srodek = new JPanel(new BorderLayout(0, 10));
+        srodek.setOpaque(false);
+        srodek.add(staty, BorderLayout.NORTH);
+        srodek.add(scrollLog, BorderLayout.CENTER);
+
+        JPanel dol = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        dol.setOpaque(false);
+
+        JButton btnZostan = stworzPrzycisk("Podgląd radaru / archiwum", BG_CARD, TEXT_PRIMARY);
+        btnZostan.addActionListener(e -> dialog.dispose());
+
+        JButton btnZamknij = stworzPrzycisk("Zakończ symulator", new Color(2, 132, 199), Color.WHITE);
+        btnZamknij.addActionListener(e -> System.exit(0));
+
+        dol.add(btnZostan);
+        dol.add(btnZamknij);
+
+        root.add(gora, BorderLayout.NORTH);
+        root.add(srodek, BorderLayout.CENTER);
+        root.add(dol, BorderLayout.SOUTH);
+
+        dialog.setContentPane(root);
+        dialog.setVisible(true);
+    }
+
+    private JPanel stworzKafelStatystyki(String etykieta, String wartosc, Color kolorWartosci) {
+        JPanel kafel = new JPanel(new BorderLayout(4, 2));
+        kafel.setBackground(BG_CARD);
+        kafel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR, 1),
+                new EmptyBorder(6, 10, 6, 10)
+        ));
+        JLabel lNazwa = new JLabel(etykieta);
+        lNazwa.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        lNazwa.setForeground(TEXT_MUTED);
+
+        JLabel lWart = new JLabel(wartosc);
+        lWart.setFont(new Font("Monospaced", Font.BOLD, 13));
+        lWart.setForeground(kolorWartosci);
+
+        kafel.add(lNazwa, BorderLayout.NORTH);
+        kafel.add(lWart, BorderLayout.CENTER);
+        return kafel;
     }
 
     private void przebudujListeAktywnych(LotniskoEPKK lotnisko) {
@@ -881,7 +1099,11 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
 
         panelListaAktywnych.add(stworzNaglowekSekcji("PRZYLOTY (" + przyloty.size() + ")", ACCENT_CYAN));
         if (przyloty.isEmpty()) {
-            panelListaAktywnych.add(stworzPustyKomunikat("Brak aktywnych przylotów — radar czeka na ruch."));
+            panelListaAktywnych.add(stworzPustyKomunikat(
+                    silnik.isDzienZakonczony()
+                            ? "Wszystkie przyloty obsłużone — koniec dnia."
+                            : "Brak aktywnych przylotów — radar czeka na ruch."
+            ));
         } else {
             for (Lot lot : przyloty) {
                 panelListaAktywnych.add(stworzKarteLotu(lot));
@@ -1470,7 +1692,6 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
             }
 
             wyznaczCelePozycji(lotnisko);
-
             for (StanWizualny sw : stany.values()) {
                 if (sw.renderX == 0.0 && sw.renderY == 0.0) {
                     sw.renderX = sw.x;
@@ -1717,7 +1938,6 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                 wstrzasSek = Math.max(0.0, wstrzasSek - dtSek);
             }
 
-            // Spadanie po spirali -> wybuch
             var itS = spadajace.iterator();
             while (itS.hasNext()) {
                 SpadajacySamolot s = itS.next();
@@ -1738,7 +1958,6 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                 }
             }
 
-            // Iskry i odłamki
             var itI = iskry.iterator();
             while (itI.hasNext()) {
                 IskraWybuchu isk = itI.next();
@@ -1752,7 +1971,6 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                 }
             }
 
-            // Płonące wraki — dymią aż służby odblokują pas
             StatusPasa stPasa = silnik.getLotnisko().getPasStartowy().getStatus();
             boolean pasZablokowany = stPasa == StatusPasa.ZABLOKOWANY_FOD || stPasa == StatusPasa.ZAMKNIETY_WYPADEK;
             var itWr = wraki.iterator();
@@ -1783,7 +2001,6 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                 }
             }
 
-            // Błyskawice przy burzy / szkwale
             ZdarzenieLosowe aktZ = silnik.getAktywneZdarzenie();
             String nazwaAktZ = (aktZ != null) ? aktZ.getNazwa().toLowerCase(Locale.ROOT) : "";
             if (nazwaAktZ.contains("burz") || nazwaAktZ.contains("szkwa")) {
@@ -1801,7 +2018,6 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                 czasTrwaniaBlyskawicy = 0.0;
             }
 
-            // Fale uderzeniowe
             var itW = wybuchy.iterator();
             while (itW.hasNext()) {
                 EfektWybuchu ef = itW.next();
@@ -1811,7 +2027,6 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                 }
             }
 
-            // Dymy opon i wraków
             var itD = dymyOpon.iterator();
             while (itD.hasNext()) {
                 PuffDymu d = itD.next();
@@ -1823,7 +2038,6 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                 }
             }
 
-            // Outro (kołowanie po lądowaniu / wznoszenie / divert)
             var itO = outroLoty.iterator();
             while (itO.hasNext()) {
                 OutroLot o = itO.next();
@@ -1833,7 +2047,6 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                 }
             }
 
-            // Cząstki pogody
             if (aktZ != null && aktZ.getZagrozenie() == TypZagrozenia.OGRANICZENIE_RUCHU) {
                 boolean burza = nazwaAktZ.contains("burz") || nazwaAktZ.contains("szkwa");
                 double mnoznik = burza ? 1.55 : 1.0;
@@ -2070,19 +2283,25 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
 
             g2.setTransform(przedWstrzasem);
             rysujLegende(g2, 14, h - 14);
-            boolean czyPauza = silnik.czyWymagaDecyzjiZdarzenia()
+
+            boolean czyPauza = silnik.isDzienZakonczony()
+                    || silnik.czyWymagaDecyzjiZdarzenia()
                     || !autoSymulacjaAktywna
                     || INTERWALY_MS[indeksPredkosci] <= 0;
             if (czyPauza) {
                 rysujBanerPauzy(g2, w, h);
             }
+
             g2.dispose();
         }
 
         private void rysujBanerPauzy(Graphics2D g2, int w, int h) {
             String etykieta;
             Color kolor;
-            if (silnik.czyWymagaDecyzjiZdarzenia()) {
+            if (silnik.isDzienZakonczony()) {
+                etykieta = "✓ KONIEC DNIA OPERACYJNEGO";
+                kolor = ACCENT_GREEN;
+            } else if (silnik.czyWymagaDecyzjiZdarzenia()) {
                 etykieta = "|| PAUZA — WYMAGANA DECYZJA ATC";
                 kolor = ACCENT_RED;
             } else if (zapauzowanoPrzezWybor) {
@@ -2144,7 +2363,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
 
         private void rysujStrefyHolding(Graphics2D g2) {
             Stroke stara = g2.getStroke();
-            g2.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 0, new float[]{6, 6}, 0));
+            g2.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 10f, new float[]{6, 6}, 0));
             g2.setColor(new Color(56, 189, 248, 75));
 
             g2.drawOval(holdNCx - holdRx, holdNCy - holdRy, holdRx * 2, holdRy * 2);
@@ -2184,7 +2403,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
             g2.setColor(new Color(56, 189, 248, 22));
             g2.fillRect(16, cy - 22, Math.max(10, pasX - 20), 44);
 
-            g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 0, new float[]{8, 8}, 0));
+            g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 10f, new float[]{8, 8}, 0));
             g2.setColor(new Color(56, 189, 248, 150));
             g2.drawLine(16, cy, pasX - 6, cy);
             g2.setColor(new Color(167, 139, 250, 140));
@@ -2283,7 +2502,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
                     ? ACCENT_GREEN
                     : new Color(226, 232, 240, 195);
             g2.setColor(liniaSrodka);
-            g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 0, new float[]{14, 12}, 0));
+            g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 10f, new float[]{14, 12}, 0));
             g2.drawLine(pasX + 54, cy, pasX + pasW - 54, cy);
             g2.setStroke(stara);
 
@@ -2571,7 +2790,7 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
             g2.rotate(sw.renderKatRad);
 
             Stroke stara = g2.getStroke();
-            g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 0, new float[]{4, 5}, 0));
+            g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 10f, new float[]{4, 5}, 0));
             g2.setColor(new Color(148, 163, 184, 70));
             g2.drawLine(-24, -7, -60, -17);
             g2.drawLine(-24, 7, -60, 17);
@@ -2608,8 +2827,9 @@ public class WidokGraficzny2D extends JFrame implements ObserwatorSymulacji {
             if (wybrany || hover) {
                 int r = (int) (sw.promienTrafienia + 5);
                 Stroke stara = g2.getStroke();
+                float fazaCel = (float) ((czasAnimacjiSek * 20.0) % 10.0);
                 g2.setStroke(new BasicStroke(wybrany ? 2f : 1.3f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL,
-                        0, new float[]{6, 4}, (float) (czasAnimacjiSek * 20.0)));
+                        10f, new float[]{6, 4}, fazaCel));
                 g2.setColor(wybrany ? ACCENT_GOLD : new Color(241, 245, 249, 175));
                 g2.drawOval(x - r, y - r, r * 2, r * 2);
                 g2.setStroke(stara);

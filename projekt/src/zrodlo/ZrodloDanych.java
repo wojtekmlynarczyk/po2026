@@ -8,7 +8,7 @@ import java.util.List;
 public interface ZrodloDanych {
     List<Lot> pobierzLotyDoCzasu(LocalTime czas);
 
-    default List<Lot> pobierzNoweLoty() {
-        return pobierzLotyDoCzasu(LocalTime.MAX);
+    default boolean czyWyczerpane() {
+        return false;
     }
 }
