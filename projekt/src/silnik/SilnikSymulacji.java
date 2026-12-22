@@ -34,6 +34,10 @@ public class SilnikSymulacji {
     private int pozostaleTuryBlokady = 0;
     private String nazwaAktywnejEkipy = null;
     private boolean ekipaWTrakcie = false;
+    private boolean blokadaWymagaSluzb = false;
+
+    private int pozostaleTuryZjawiska = 0;
+    private boolean oczekiwanieNaZjawisko = false;
 
     public SilnikSymulacji(LotniskoEPKK lotnisko, ZrodloDanych zrodlo) {
         this(lotnisko, zrodlo, new ZegarSymulacji(LocalTime.of(8, 0)), new GeneratorZdarzen(0.0));
@@ -68,7 +72,7 @@ public class SilnikSymulacji {
         zegar.przesun(minuty);
         PasStartowy pas = lotnisko.getPasStartowy();
 
-        // 1. Zakończenie bieżącej operacji na pasie (lądowanie lub start)
+        // 1. Zakończenie bieżącej operacji na pasie
         Lot zajmujacy = pas.getZajmujacyLot();
         if (zajmujacy != null) {
             if (zajmujacy.getStatus() == StatusLotu.LADOWANIE) {
@@ -84,7 +88,21 @@ public class SilnikSymulacji {
             }
         }
 
-        // 2. Postęp prac służb na pasie (odliczanie tur)
+        // 2. Odliczanie zjawiska pogodowego / zewnętrznego (bez służb)
+        if (oczekiwanieNaZjawisko && pozostaleTuryZjawiska > 0) {
+            pozostaleTuryZjawiska--;
+            if (pozostaleTuryZjawiska <= 0) {
+                String nazwa = (aktywneZdarzenie != null) ? aktywneZdarzenie.getNazwa() : "Zjawisko";
+                oczekiwanieNaZjawisko = false;
+                aktywneZdarzenie = null;
+                ryzykoZaakceptowane = false;
+                powiadomAlertem(nazwa + " — minęło, warunki wróciły do normy.");
+            } else {
+                powiadomAlertem(aktywneZdarzenie.getNazwa() + ": trwa dalej (pozostało " + pozostaleTuryZjawiska + " tur).");
+            }
+        }
+
+        // 3. Odliczanie służb na pasie (gdy wysłano ekipę)
         if (pas.getStatus() == StatusPasa.ZABLOKOWANY_FOD || pas.getStatus() == StatusPasa.ZAMKNIETY_WYPADEK) {
             if (ekipaWTrakcie && pozostaleTuryBlokady > 0) {
                 pozostaleTuryBlokady--;
@@ -96,72 +114,92 @@ public class SilnikSymulacji {
             }
         }
 
-        // 3. Powrót lotów po odejściu na drugi krąg
+        // 4. Powrót lotów po odejściu na drugi krąg
         for (Lot lot : lotnisko.getAktywneLoty()) {
             if (lot.getStatus() == StatusLotu.ODEJSCIE_NA_DRUGI_KRAG) {
                 lot.zmienStatus(StatusLotu.ZBLIZANIE);
             }
         }
 
-        // 4. Pobranie nowych lotów do bieżącego czasu zegara
+        // 5. Nowe loty
         List<Lot> noweLoty = zrodlo.pobierzLotyDoCzasu(zegar.getAktualnyCzas());
         for (Lot lot : noweLoty) {
             lotnisko.dodajLot(lot);
         }
 
-        // 5. Aktualizacja opóźnień i paliwa
-        List<Lot> doPrzekierowaniaKrytycznego = new ArrayList<>();
+        // 6. Paliwo i opóźnienia — przy 0 kg samolot rozbija się i blokuje pas (bez automatycznego divertu)
+        List<Lot> rozbiteZBrakuPaliwa = new ArrayList<>();
         for (Lot lot : lotnisko.getAktywneLoty()) {
             lot.aktualizujCzasIPaliwo(minuty, zegar.getAktualnyCzas(), lot.getSamolot().getProfil());
             if (lot.getPaliwoKg() <= 0.0 && lot.getStatus() != StatusLotu.LADOWANIE) {
-                doPrzekierowaniaKrytycznego.add(lot);
+                rozbiteZBrakuPaliwa.add(lot);
             }
         }
         for (Lot lot : lotnisko.getKolejkaOdlotow()) {
             lot.aktualizujCzasIPaliwo(minuty, zegar.getAktualnyCzas(), lot.getSamolot().getProfil());
         }
-        for (Lot lot : doPrzekierowaniaKrytycznego) {
+        for (Lot lot : rozbiteZBrakuPaliwa) {
             kolejkaZgod.remove(lot);
-            lotnisko.przekieruj(lot);
-            powiadomAlertem("Lot " + lot.getNumerLotu() + " awaryjnie przekierowany — wyczerpano paliwo (0 kg).");
+            lotnisko.zarejestrujWypadek(lot);
+            powiadomAlertem("KATASTROFA / BRAK PALIWA! Lot " + lot.getNumerLotu() + " rozbił się (0 kg paliwa).");
+            if (pas.getZajmujacyLot() == null) {
+                aktywneZdarzenie = null;
+                zdarzenieWymagaDecyzji = false;
+                ryzykoZaakceptowane = false;
+                oczekiwanieNaZjawisko = false;
+                pozostaleTuryZjawiska = 0;
+                zablokujPasZTura(3, "Służby ratownicze (brak paliwa)", true, true);
+            } else {
+                powiadomAlertem("Pas jest aktualnie zajęty — blokada po wypadku " + lot.getNumerLotu()
+                        + " zostanie nałożona po zwolnieniu pasa (lub użyj Zgłoś FOD).");
+            }
         }
 
-        // 6. Losowanie nowego zdarzenia (tylko jeśli nie ma już otwartej decyzji ani blokady)
-        if (!zdarzenieWymagaDecyzji && pas.czyDostepny()) {
+        // 7. Losowanie nowego zdarzenia (tylko gdy brak otwartej decyzji, zjawiska i blokady)
+        if (!zdarzenieWymagaDecyzji && !oczekiwanieNaZjawisko && pas.czyDostepny()) {
             ZdarzenieLosowe wylosowane = generatorZdarzen.losujZdarzenie();
             if (wylosowane != null) {
                 aktywneZdarzenie = wylosowane;
                 zdarzenieWymagaDecyzji = true;
                 ryzykoZaakceptowane = false;
+                int tury = generatorZdarzen.losujCzasTrwaniaTur(wylosowane);
+                pozostaleTuryZjawiska = wylosowane.isWymagaSluzb() ? 0 : tury;
+                String trybTxt = wylosowane.isWymagaSluzb()
+                        ? "incydent na pasie (" + tury + " tur, służby)"
+                        : "zjawisko (" + tury + " tur, poczekaj lub ryzykuj)";
                 powiadomAlertem("UWAGA [" + wylosowane.getId() + "]: " + wylosowane.getNazwa()
-                        + " — auto-tury wstrzymane, wymagana decyzja ATC.");
+                        + " — " + trybTxt + ".");
             } else if (ryzykoZaakceptowane) {
                 aktywneZdarzenie = null;
                 ryzykoZaakceptowane = false;
             }
         }
 
-        // 7. Kolejka zgód FIFO
+        // 8. Kolejka zgód FIFO
         przetworzKolejkeZgod(false);
 
         powiadomObserwatorow();
     }
 
     public void decyzjaZamknijPasDlaZdarzenia() {
-        int tury = 2;
-        String ekipa = "Ekipa FOD / inspekcja pasa";
-        if (aktywneZdarzenie != null) {
-            if (aktywneZdarzenie.getZagrozenie() == TypZagrozenia.RYZYKO_PTAKI) {
-                tury = 1;
-                ekipa = "Służba płoszenia ptaków";
-            } else if (aktywneZdarzenie.getZagrozenie() == TypZagrozenia.OGRANICZENIE_RUCHU) {
-                tury = 2;
-                ekipa = "Ekipa techniczna pasa";
-            }
+        if (aktywneZdarzenie == null) {
+            return;
         }
+        boolean wymagaSluzb = aktywneZdarzenie.isWymagaSluzb();
+        int tury = generatorZdarzen.losujCzasTrwaniaTur(aktywneZdarzenie);
+        String nazwa = aktywneZdarzenie.getNazwa();
+
         zdarzenieWymagaDecyzji = false;
         ryzykoZaakceptowane = false;
-        zablokujPasZTura(tury, ekipa, true);
+
+        if (wymagaSluzb) {
+            zablokujPasZTura(tury, "Służby (" + nazwa + ")", true, true);
+        } else {
+            oczekiwanieNaZjawisko = true;
+            pozostaleTuryZjawiska = tury;
+            powiadomAlertem("Zjawisko '" + nazwa + "' — czekamy " + tury + " tur(y) (bez wysyłania służb).");
+            powiadomObserwatorow();
+        }
     }
 
     public void decyzjaIgnorujZdarzenie() {
@@ -170,7 +208,11 @@ public class SilnikSymulacji {
         }
         zdarzenieWymagaDecyzji = false;
         ryzykoZaakceptowane = true;
-        powiadomAlertem("Decyzja ATC: pas pozostaje OTWARTY mimo zagrożenia (" + aktywneZdarzenie.getNazwa() + ").");
+        if (!aktywneZdarzenie.isWymagaSluzb() && pozostaleTuryZjawiska <= 0) {
+            pozostaleTuryZjawiska = generatorZdarzen.losujCzasTrwaniaTur(aktywneZdarzenie);
+            oczekiwanieNaZjawisko = true;
+        }
+        powiadomAlertem("Decyzja ATC: pas otwarty mimo zagrożenia (" + aktywneZdarzenie.getNazwa() + ").");
         przetworzKolejkeZgod(false);
         powiadomObserwatorow();
     }
@@ -178,7 +220,7 @@ public class SilnikSymulacji {
     public void wyslijEkipeNaPas() {
         PasStartowy pas = lotnisko.getPasStartowy();
         if (pas.getStatus() != StatusPasa.ZABLOKOWANY_FOD && pas.getStatus() != StatusPasa.ZAMKNIETY_WYPADEK) {
-            powiadomAlertem("Pas jest wolny — nie trzeba wysyłać ekipy.");
+            powiadomAlertem("Pas jest wolny — nie trzeba wysyłać służb.");
             return;
         }
         if (ekipaWTrakcie) {
@@ -192,13 +234,13 @@ public class SilnikSymulacji {
         if (nazwaAktywnejEkipy == null) {
             nazwaAktywnejEkipy = (pas.getStatus() == StatusPasa.ZAMKNIETY_WYPADEK)
                     ? "Służby ratownicze"
-                    : "Ekipa sprzątająca FOD";
+                    : "Ekipa FOD / guma na pasie";
         }
-        powiadomAlertem("Wysłano: " + nazwaAktywnejEkipy + " (szacowany czas: " + pozostaleTuryBlokady + " tur).");
+        powiadomAlertem("Wysłano: " + nazwaAktywnejEkipy + " (" + pozostaleTuryBlokady + " tur).");
         powiadomObserwatorow();
     }
 
-    private void zablokujPasZTura(int tury, String nazwaEkipy, boolean autoStartEkipy) {
+    private void zablokujPasZTura(int tury, String nazwaEkipy, boolean autoStartEkipy, boolean wymagaSluzb) {
         PasStartowy pas = lotnisko.getPasStartowy();
         Lot zajmujacy = pas.getZajmujacyLot();
         pas.zablokujFOD();
@@ -216,24 +258,25 @@ public class SilnikSymulacji {
         this.pozostaleTuryBlokady = Math.max(1, tury);
         this.nazwaAktywnejEkipy = nazwaEkipy;
         this.ekipaWTrakcie = autoStartEkipy;
+        this.blokadaWymagaSluzb = wymagaSluzb;
 
-        powiadomAlertem("Pas zablokowany. " + nazwaEkipy + " — pozostało " + pozostaleTuryBlokady + " tur(y)"
-                + (autoStartEkipy ? " (w toku)." : " (wymaga wysłania ekipy!)."));
+        powiadomAlertem("Pas zablokowany. " + nazwaEkipy + " — " + pozostaleTuryBlokady + " tur(y).");
         powiadomObserwatorow();
     }
 
     private void zakonczPraceEkipy() {
         PasStartowy pas = lotnisko.getPasStartowy();
-        String zakonczona = (nazwaAktywnejEkipy != null) ? nazwaAktywnejEkipy : "Ekipa pasa";
+        String zakonczona = (nazwaAktywnejEkipy != null) ? nazwaAktywnejEkipy : "Służby pasa";
         pozostaleTuryBlokady = 0;
         nazwaAktywnejEkipy = null;
         ekipaWTrakcie = false;
+        blokadaWymagaSluzb = false;
         aktywneZdarzenie = null;
         zdarzenieWymagaDecyzji = false;
         ryzykoZaakceptowane = false;
 
         pas.odblokuj();
-        powiadomAlertem(zakonczona + " zakończyła pracę — pas 07/25 jest ponownie WOLNY.");
+        powiadomAlertem(zakonczona + " zakończyły pracę — pas 07/25 jest ponownie WOLNY.");
         przetworzKolejkeZgod(false);
     }
 
@@ -285,6 +328,14 @@ public class SilnikSymulacji {
         return aktywneZdarzenie != null && ryzykoZaakceptowane;
     }
 
+    public boolean czyAktywneZdarzenieWymagaSluzb() {
+        return aktywneZdarzenie != null && aktywneZdarzenie.isWymagaSluzb();
+    }
+
+    public int getPozostaleTuryZjawiska() {
+        return pozostaleTuryZjawiska;
+    }
+
     public int getPozostaleTuryBlokady() {
         return pozostaleTuryBlokady;
     }
@@ -297,9 +348,12 @@ public class SilnikSymulacji {
         return ekipaWTrakcie;
     }
 
+    public boolean isBlokadaWymagaSluzb() {
+        return blokadaWymagaSluzb;
+    }
+
     private void przetworzKolejkeZgod(boolean powiadom) {
-        if (czyWymagaDecyzjiZdarzenia()) {
-            return;
+        if (czyWymagaDecyzjiZdarzenia() || (oczekiwanieNaZjawisko && !ryzykoZaakceptowane)) {            return;
         }
         PasStartowy pas = lotnisko.getPasStartowy();
         while (pas.czyDostepny() && !kolejkaZgod.isEmpty()) {
@@ -362,7 +416,9 @@ public class SilnikSymulacji {
             aktywneZdarzenie = null;
             zdarzenieWymagaDecyzji = false;
             ryzykoZaakceptowane = false;
-            zablokujPasZTura(3, "Służby ratownicze (po wypadku)", true);
+            oczekiwanieNaZjawisko = false;
+            pozostaleTuryZjawiska = 0;
+            zablokujPasZTura(3, "Służby ratownicze (po wypadku)", true, true);
             return false;
         }
 
@@ -413,7 +469,9 @@ public class SilnikSymulacji {
             aktywneZdarzenie = null;
             zdarzenieWymagaDecyzji = false;
             ryzykoZaakceptowane = false;
-            zablokujPasZTura(3, "Służby ratownicze (po wypadku)", true);
+            oczekiwanieNaZjawisko = false;
+            pozostaleTuryZjawiska = 0;
+            zablokujPasZTura(3, "Służby ratownicze (po wypadku)", true, true);
             return false;
         }
 
@@ -467,7 +525,7 @@ public class SilnikSymulacji {
             powiadomObserwatorow();
             return;
         }
-        zablokujPasZTura(2, "Ekipa sprzątająca FOD", false);
+        zablokujPasZTura(2, "Ekipa FOD / guma na pasie", false, true);
     }
 
     public void usunFOD() {

@@ -20,21 +20,24 @@ public class GeneratorZdarzen {
     }
 
     private void inicjalizujDomyslneScenariusze() {
-        pulaZdarzen.add(new ZdarzenieLosowe("Z01", "Stado ptaków w osi podejścia", RodzajOperacji.PRZYLOT, TypZagrozenia.RYZYKO_PTAKI, 1.5, 0.25));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z02", "Ptaki nad progiem pasa przy starcie", RodzajOperacji.ODLOT, TypZagrozenia.RYZYKO_PTAKI, 1.5, 0.25));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z03", "Wtargnięcie osoby na płytę lotniska", null, TypZagrozenia.BLOKADA_PASA, 0.7, 0.0));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z04", "Odłamki gumy i FOD na pasie", null, TypZagrozenia.BLOKADA_PASA, 1.2, 0.0));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z05", "Silny boczny podmuch wiatru", null, TypZagrozenia.OGRANICZENIE_RUCHU, 1.4, 0.12));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z06", "Chwilowe zamglenie przy progu 07", RodzajOperacji.PRZYLOT, TypZagrozenia.OGRANICZENIE_RUCHU, 1.2, 0.10));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z07", "Awaria oświetlenia krawędziowego pasa", null, TypZagrozenia.OGRANICZENIE_RUCHU, 0.6, 0.08));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z08", "Zwierzyna leśna w pobliżu ogrodzenia", null, TypZagrozenia.BLOKADA_PASA, 0.8, 0.0));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z09", "Opóźniony wypychaniec / korek na płycie", RodzajOperacji.ODLOT, TypZagrozenia.OGRANICZENIE_RUCHU, 1.5, 0.0));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z10", "Usterka pojazdu follow-me na drodze kołowania", RodzajOperacji.ODLOT, TypZagrozenia.OGRANICZENIE_RUCHU, 0.7, 0.0));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z11", "Kontrola czystości pasa po opadach", null, TypZagrozenia.BLOKADA_PASA, 0.9, 0.0));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z12", "Turbulencja na niskiej wysokości", RodzajOperacji.PRZYLOT, TypZagrozenia.RYZYKO_PTAKI, 1.0, 0.18));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z13", "Zator w sektorze TMA Kraków", RodzajOperacji.PRZYLOT, TypZagrozenia.OGRANICZENIE_RUCHU, 1.3, 0.0));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z14", "Przelotny szkwał z wyładowaniami", null, TypZagrozenia.OGRANICZENIE_RUCHU, 0.8, 0.20));
-        pulaZdarzen.add(new ZdarzenieLosowe("Z15", "Brak łączności z załogą na pierwszym wezwaniu", RodzajOperacji.ODLOT, TypZagrozenia.OGRANICZENIE_RUCHU, 0.6, 0.0));
+        // Zjawiska pogodowe / zewnętrzne: losowy czas trwania [minTury, maxTury], bez służb (przycisk Poczekaj)
+        pulaZdarzen.add(new ZdarzenieLosowe("Z01", "Stado ptaków w osi podejścia", RodzajOperacji.PRZYLOT, TypZagrozenia.RYZYKO_PTAKI, 1.5, 0.25, 2, 4, false));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z02", "Ptaki nad progiem pasa przy starcie", RodzajOperacji.ODLOT, TypZagrozenia.RYZYKO_PTAKI, 1.5, 0.25, 2, 3, false));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z05", "Silny boczny podmuch wiatru", null, TypZagrozenia.OGRANICZENIE_RUCHU, 1.4, 0.12, 3, 5, false));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z06", "Chwilowe zamglenie przy progu 07", RodzajOperacji.PRZYLOT, TypZagrozenia.OGRANICZENIE_RUCHU, 1.2, 0.10, 2, 4, false));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z12", "Turbulencja na niskiej wysokości", RodzajOperacji.PRZYLOT, TypZagrozenia.RYZYKO_PTAKI, 1.0, 0.18, 2, 4, false));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z13", "Zator w sektorze TMA Kraków", RodzajOperacji.PRZYLOT, TypZagrozenia.OGRANICZENIE_RUCHU, 1.3, 0.0, 2, 5, false));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z14", "Burza / szkwał z wyładowaniami", null, TypZagrozenia.OGRANICZENIE_RUCHU, 1.0, 0.20, 3, 5, false));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z15", "Brak łączności z załogą na pierwszym wezwaniu", RodzajOperacji.ODLOT, TypZagrozenia.OGRANICZENIE_RUCHU, 0.6, 0.0, 1, 2, false));
+
+        // Incydenty na pasie: stały czas trwania, wymagają wysłania służb
+        pulaZdarzen.add(new ZdarzenieLosowe("Z03", "Wtargnięcie osoby na płytę lotniska", null, TypZagrozenia.BLOKADA_PASA, 0.7, 0.0, 2, 2, true));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z04", "Odłamki gumy i FOD na pasie", null, TypZagrozenia.BLOKADA_PASA, 1.2, 0.0, 2, 2, true));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z07", "Awaria oświetlenia krawędziowego pasa", null, TypZagrozenia.BLOKADA_PASA, 0.6, 0.08, 2, 2, true));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z08", "Zwierzyna leśna w pobliżu ogrodzenia", null, TypZagrozenia.BLOKADA_PASA, 0.8, 0.0, 2, 2, true));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z09", "Opóźniony wypychaniec / korek na płycie", RodzajOperacji.ODLOT, TypZagrozenia.BLOKADA_PASA, 1.1, 0.0, 1, 1, true));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z10", "Usterka pojazdu follow-me na drodze kołowania", RodzajOperacji.ODLOT, TypZagrozenia.BLOKADA_PASA, 0.7, 0.0, 2, 2, true));
+        pulaZdarzen.add(new ZdarzenieLosowe("Z11", "Kontrola czystości pasa po opadach", null, TypZagrozenia.BLOKADA_PASA, 0.9, 0.0, 2, 2, true));
     }
 
     public ZdarzenieLosowe losujZdarzenie() {
@@ -57,6 +60,18 @@ public class GeneratorZdarzen {
             }
         }
         return pulaZdarzen.get(pulaZdarzen.size() - 1);
+    }
+
+    public int losujCzasTrwaniaTur(ZdarzenieLosowe zdarzenie) {
+        if (zdarzenie == null) {
+            return 0;
+        }
+        int min = zdarzenie.getMinTury();
+        int max = zdarzenie.getMaxTury();
+        if (max <= min) {
+            return min;
+        }
+        return min + random.nextInt(max - min + 1);
     }
 
     public boolean losujSzanseWypadku(ZdarzenieLosowe zdarzenie) {
