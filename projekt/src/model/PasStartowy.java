@@ -1,11 +1,17 @@
 package model;
 
+import java.util.Objects;
+
 public class PasStartowy {
     private final String oznaczenie;
     private StatusPasa status;
     private Lot zajmujacyLot;
 
     public PasStartowy(String oznaczenie) {
+        Objects.requireNonNull(oznaczenie, "Oznaczenie pasa nie może być null");
+        if (oznaczenie.isBlank()) {
+            throw new IllegalArgumentException("Oznaczenie pasa nie może być puste");
+        }
         this.oznaczenie = oznaczenie;
         this.status = StatusPasa.WOLNY;
         this.zajmujacyLot = null;

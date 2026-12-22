@@ -3,13 +3,14 @@ package model;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 public class LotniskoEPKK {
     private final PasStartowy pasStartowy;
     private final List<Lot> aktywneLoty = new ArrayList<>(); //Nie można usunąć całej listy, ale dodać i usunąć rzeczy z niej można
 
     public LotniskoEPKK(PasStartowy pasStartowy) {
-        this.pasStartowy = pasStartowy;
+        this.pasStartowy = Objects.requireNonNull(pasStartowy, "Pas startowy nie może być null");
     }
 
     public void dodajLot(Lot lot) {
@@ -22,7 +23,7 @@ public class LotniskoEPKK {
     }
 
     public Lot znajdzLot(String numerLotu) {
-        if (numerLotu == null) {
+        if (numerLotu == null || numerLotu.isBlank()) {
             return null;
         }
         for (Lot lot : aktywneLoty) {
